@@ -14,7 +14,7 @@ COV_REPORTS  := $(REPORTS)/coverage
 
 .PHONY: help deps aws-env preflight floci-up floci-down audit-binds \
         cluster-up cluster-down cluster-recreate kubeconfig status \
-        backup restore pf-protect pf-unprotect test coverage clean
+        backup restore pf-protect pf-unprotect test coverage reports-index clean
 
 help: ## Show this help
 	@grep -hE '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) \
@@ -83,12 +83,16 @@ pf-protect: ## Install a macOS pf backstop blocking lab ports on non-loopback if
 pf-unprotect: ## Remove the macOS pf backstop (sudo)
 	@scripts/pf-protect.sh --remove
 
-test: ## Run unit tests (JUnit XML -> reports/testing)
+test: ## Run unit + live smoke tests (JUnit XML -> reports/testing)
 	@mkdir -p $(TEST_REPORTS)
-	@bats --report-formatter junit --output $(TEST_REPORTS) test/lib.bats
+	@# cluster.bats skips its live cases gracefully when no cluster is up.
+	@bats --report-formatter junit --output $(TEST_REPORTS) test/lib.bats test/cluster.bats
 
 coverage: ## Unit-test scripts/lib.sh under kcov (lcov -> reports/coverage), fail < 90%
 	@scripts/coverage.sh
+
+reports-index: ## Generate reports/index.html linking test + coverage reports
+	@scripts/reports-index.sh
 
 clean: ## Remove generated reports
 	@rm -rf $(REPORTS)

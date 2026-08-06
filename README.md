@@ -87,8 +87,23 @@ reports/                 # generated (gitignored)
 - `make test` — unit suite, JUnit XML → `reports/testing/`.
 - `make coverage` — `scripts/lib.sh` under kcov, lcov → `reports/coverage/`, **fails below 90%**.
 
+## Verified findings
+
+Established by building the lab against a live Floci v1.6.0 (details in the memory notes and
+each subproject README):
+
+- **Runs on Docker/Colima**, not Podman — `PLAN.md`'s Podman premise (V1) is retired.
+- **ELBv2 `target-type=ip` forwards real HTTP** (V3): register the k3s container's IP on
+  *Floci's own* network (not the k8s InternalIP) + a Service NodePort.
+- **ELB listeners are made loopback-safe** by pre-publishing the listener range on the Floci
+  container in compose — resolving PLAN's "ELB binds 0.0.0.0, unfixable" risk.
+- **Storage is `local-path`**, node-local, dropped on `delete-cluster`; durability is via
+  `make backup`/`restore` of the k3s named volume — not EBS.
+- **ECR**: in-cluster pulls of the AWS-native URI work via Floci's injected containerd mirror;
+  host pushes go via `localhost:5100` (Docker's HTTP exemption) to the same store.
+
 ## Status
 
-Foundation + Phase 0 (preflight) + Phase 1 (exposure guard) + a working cluster bring-up are in
-place. Terraform-ization of the cluster and the ECR/ELBv2/pvc-demo/notes-graph subprojects are
-tracked in `beans` (run `beans prime`).
+Full build complete (PLAN.md Phases 0–7), each phase verified live. The cluster, ECR, ELBv2,
+pvc-demo, and notes-graph subprojects all work end to end. Work is tracked in `beans`
+(run `beans prime`). Run `make help` and each `subprojects/*/` `make help` to explore.
