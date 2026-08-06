@@ -29,10 +29,12 @@ kube_context() {
 eks_container() { printf 'floci-eks-%s' "$(cluster)"; }
 ecr_container() { printf '%s' "${ECR_CONTAINER:-floci-ecr-registry}"; }
 
-# ECR registry host as addressed from the host (Floci publishes registry:2 here).
+# ECR registry host as Floci returns it in repositoryUri, e.g.
+# 000000000000.dkr.ecr.us-east-1.localhost:5100. The `.localhost` TLD resolves to
+# loopback; the in-cluster containerd mirror maps this host to the registry.
 ecr_port()          { printf '%s' "${ECR_PORT:-5100}"; }
 ecr_registry_host() {
-  printf '%s.dkr.ecr.%s.localhost.floci.io:%s' "$(aws_account)" "$(aws_region)" "$(ecr_port)"
+  printf '%s.dkr.ecr.%s.localhost:%s' "$(aws_account)" "$(aws_region)" "$(ecr_port)"
 }
 
 # --- command presence --------------------------------------------------------

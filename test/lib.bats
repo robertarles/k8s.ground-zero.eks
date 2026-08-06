@@ -33,8 +33,8 @@ setup() {
   [ "$(ecr_container)" = "floci-ecr-registry" ]
 }
 
-@test "ecr_registry_host uses the floci magic DNS" {
-  [ "$(ecr_registry_host)" = "000000000000.dkr.ecr.us-east-1.localhost.floci.io:5100" ]
+@test "ecr_registry_host matches floci repositoryUri form" {
+  [ "$(ecr_registry_host)" = "000000000000.dkr.ecr.us-east-1.localhost:5100" ]
 }
 
 @test "have_cmd hit and miss" {

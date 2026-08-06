@@ -36,7 +36,7 @@ eq "$(ecr_container)" "floci-ecr-registry"               "ecr_container default"
 eq "$(ECR_CONTAINER=r ecr_container)" "r"                "ecr_container override"
 eq "$(ecr_port)" "5100"                                  "ecr_port default"
 eq "$(ECR_PORT=5200 ecr_port)" "5200"                    "ecr_port override"
-eq "$(ecr_registry_host)" "000000000000.dkr.ecr.us-east-1.localhost.floci.io:5100" "ecr_registry_host"
+eq "$(ecr_registry_host)" "000000000000.dkr.ecr.us-east-1.localhost:5100" "ecr_registry_host"
 
 # --- have_cmd / require_cmds ------------------------------------------------
 ok have_cmd sh
