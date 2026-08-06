@@ -21,4 +21,6 @@ services:
       - ${FLOCI_DATA_DIR:-./.floci-data}:/app/data
     environment:
       FLOCI_STORAGE_PERSISTENT_PATH: /app/data
+      # Pin the k3s image Floci launches for EKS (PLAN §2/§8 — no :latest).
+      FLOCI_SERVICES_EKS_DEFAULT_IMAGE: ${FLOCI_EKS_K3S_IMAGE:-rancher/k3s:v1.34.1-k3s1}
     restart: unless-stopped

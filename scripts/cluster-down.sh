@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Delete the emulated EKS cluster (removes the k3s child container) and the
-# repo-local kubeconfig. Safe when nothing is deployed.
+# Destroy the emulated EKS cluster via Terraform (removes the k3s child
+# container) and drop the repo-local kubeconfig. Safe when nothing is deployed.
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -9,16 +9,16 @@ REPO="$(cd "$HERE/.." && pwd)"
 source "$HERE/lib.sh"
 set -a; . "$REPO/cluster/floci.env"; set +a
 
-export AWS_ENDPOINT_URL="$(floci_endpoint)"
-export AWS_DEFAULT_REGION="$(aws_region)"
-export AWS_ACCESS_KEY_ID="${AWS_ACCESS_KEY_ID:-test}"
-export AWS_SECRET_ACCESS_KEY="${AWS_SECRET_ACCESS_KEY:-test}"
+tf() { terraform -chdir="$REPO/cluster" "$@"; }
 
-name="$(cluster)"
-if aws eks describe-cluster --name "$name" >/dev/null 2>&1; then
-  echo "deleting cluster '$name'..."
-  aws eks delete-cluster --name "$name" >/dev/null || true
+if [ -d "$REPO/cluster/.terraform" ]; then
+  tf destroy -auto-approve -input=false \
+    -var "cluster_name=$(cluster)" \
+    -var "region=$(aws_region)" \
+    -var "account_id=$(aws_account)" \
+    -var "k8s_version=${KUBERNETES_VERSION:-1.29}" \
+    -var "floci_endpoint=$(floci_endpoint)" || true
 else
-  echo "cluster '$name' not present"
+  echo "no terraform state; nothing to destroy"
 fi
 rm -f "$REPO/.kube/config" 2>/dev/null || true

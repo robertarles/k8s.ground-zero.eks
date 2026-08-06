@@ -45,13 +45,14 @@ audit-binds: ## Fail-closed exposure guard: refuse any 0.0.0.0 bind on lab resou
 cluster-up: ## Bring up Floci + the emulated EKS cluster + kubeconfig (idempotent)
 	@scripts/floci-up.sh
 	@scripts/preflight.sh
-	@echo "== pre-cluster exposure check =="
-	@scripts/audit-binds.sh
 	@scripts/cluster-up.sh
 	@scripts/kubeconfig.sh
 	@kubectl wait --for=condition=Ready nodes --all --timeout=120s
 	@$(MAKE) --no-print-directory status
-	@echo "== post-cluster exposure check (fail-closed; ALLOW_EXPOSED=1 or 'make pf-protect' to pass) =="
+	@# Fail-closed exposure gate. Floci's child containers (k3s API, ECR) always
+	@# publish 0.0.0.0, so this exits nonzero unless the exposure is acknowledged
+	@# (ALLOW_EXPOSED=1) or mitigated at the firewall ('make pf-protect').
+	@echo "== exposure check =="
 	@scripts/audit-binds.sh
 
 cluster-down: ## Delete the emulated EKS cluster and the repo-local kubeconfig
