@@ -1,0 +1,7 @@
+# Tool pins for the lab. Reproducibility (PLAN §8): pin what you can.
+# bats and kcov are dev-test deps installed via `make deps` (Homebrew) — kcov is
+# not distributed through mise on macOS.
+[tools]
+terraform = "1.9"
+kubectl = "1.29"
+jq = "1.7"

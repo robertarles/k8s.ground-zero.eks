@@ -1,0 +1,24 @@
+# Floci AWS emulator — the lab substrate.
+#
+# We run Floci from compose rather than `floci start` for two reasons the CLI
+# can't give us:
+#   1. Reproducibility — the image is pinned by digest (PLAN §8).
+#   2. Safety — the emulator is published LOOPBACK-ONLY (127.0.0.1:4566).
+#      `floci start --port` takes only a port and lets Docker default the host IP
+#      to 0.0.0.0. Here we pin the bind address.
+#
+# This only fixes the PARENT. Floci's child containers — the k3s API (6500-6599),
+# the ECR registry (5100), and ELBv2 listeners — publish 0.0.0.0 and cannot be
+# pinned from here. scripts/audit-binds.sh exists to catch exactly those.
+services:
+  floci:
+    image: ${FLOCI_IMAGE:-floci/floci@sha256:eab36252ea43a4a73928423f0372219052c5c6f87207f6c4754db14b91d6ed30}
+    container_name: ${FLOCI_CONTAINER:-floci}
+    ports:
+      - "${FLOCI_BIND:-127.0.0.1}:${FLOCI_PORT:-4566}:4566"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ${FLOCI_DATA_DIR:-./.floci-data}:/app/data
+    environment:
+      FLOCI_STORAGE_PERSISTENT_PATH: /app/data
+    restart: unless-stopped

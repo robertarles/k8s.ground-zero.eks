@@ -1,0 +1,10 @@
+/reports/
+/.kube/
+.floci-data/
+.DS_Store
+
+# Terraform (P2)
+**/.terraform/
+*.tfstate
+*.tfstate.*
+crash.log

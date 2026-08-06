@@ -1,0 +1,87 @@
+SHELL := /usr/bin/env bash
+.DEFAULT_GOAL := help
+
+# Repo-local kubeconfig — never touch ~/.kube/config.
+export KUBECONFIG := $(CURDIR)/.kube/config
+
+# Substrate pins live in cluster/floci.env (image digests, region, ports).
+include cluster/floci.env
+export
+
+REPORTS      := reports
+TEST_REPORTS := $(REPORTS)/testing
+COV_REPORTS  := $(REPORTS)/coverage
+
+.PHONY: help deps aws-env preflight floci-up floci-down audit-binds \
+        cluster-up cluster-down cluster-recreate kubeconfig status \
+        pf-protect pf-unprotect test coverage clean
+
+help: ## Show this help
+	@grep -hE '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) \
+		| awk 'BEGIN{FS=":.*?## "}{printf "  \033[36m%-18s\033[0m %s\n",$$1,$$2}'
+
+deps: ## Install dev dependencies (bats, kcov) via Homebrew
+	@command -v bats >/dev/null || brew install bats-core
+	@command -v kcov >/dev/null || brew install kcov
+
+aws-env: ## Print exports to drive the emulated AWS from your shell: eval "$$(make aws-env)"
+	@echo "export AWS_ENDPOINT_URL=http://$(FLOCI_BIND):$(FLOCI_PORT)"
+	@echo "export AWS_DEFAULT_REGION=$(AWS_DEFAULT_REGION)"
+	@echo "export AWS_ACCESS_KEY_ID=$(AWS_ACCESS_KEY_ID)"
+	@echo "export AWS_SECRET_ACCESS_KEY=$(AWS_SECRET_ACCESS_KEY)"
+
+preflight: ## Verify docker (Colima), aws/kubectl/jq, and Floci reachability
+	@scripts/preflight.sh
+
+floci-up: ## Start Floci from the pinned, loopback-only compose (idempotent)
+	@scripts/floci-up.sh
+
+floci-down: ## Stop Floci (keeps state; 'make floci-down ARGS=--purge' drops it)
+	@scripts/floci-down.sh $(ARGS)
+
+audit-binds: ## Fail-closed exposure guard: refuse any 0.0.0.0 bind on lab resources
+	@scripts/audit-binds.sh
+
+cluster-up: ## Bring up Floci + the emulated EKS cluster + kubeconfig (idempotent)
+	@scripts/floci-up.sh
+	@scripts/preflight.sh
+	@echo "== pre-cluster exposure check =="
+	@scripts/audit-binds.sh
+	@scripts/cluster-up.sh
+	@scripts/kubeconfig.sh
+	@kubectl wait --for=condition=Ready nodes --all --timeout=120s
+	@$(MAKE) --no-print-directory status
+	@echo "== post-cluster exposure check (fail-closed; ALLOW_EXPOSED=1 or 'make pf-protect' to pass) =="
+	@scripts/audit-binds.sh
+
+cluster-down: ## Delete the emulated EKS cluster and the repo-local kubeconfig
+	@scripts/cluster-down.sh
+
+cluster-recreate: ## Delete then recreate the cluster from scratch
+	@$(MAKE) --no-print-directory cluster-down
+	@$(MAKE) --no-print-directory cluster-up
+
+kubeconfig: ## (Re)write ./.kube/config for the emulated EKS cluster
+	@scripts/kubeconfig.sh
+
+status: ## Show cluster nodes and info (warns if k3s image is unpinned)
+	@kubectl get nodes -o wide || true
+	@echo
+	@docker ps --format '{{.Names}}\t{{.Image}}' | grep -q 'rancher/k3s:latest' \
+		&& echo "WARN: k3s runs rancher/k3s:latest (unpinned — see cluster/floci.env)" || true
+
+pf-protect: ## Install a macOS pf backstop blocking lab ports on non-loopback ifaces (sudo)
+	@scripts/pf-protect.sh
+
+pf-unprotect: ## Remove the macOS pf backstop (sudo)
+	@scripts/pf-protect.sh --remove
+
+test: ## Run unit tests (JUnit XML -> reports/testing)
+	@mkdir -p $(TEST_REPORTS)
+	@bats --report-formatter junit --output $(TEST_REPORTS) test/lib.bats
+
+coverage: ## Unit-test scripts/lib.sh under kcov (lcov -> reports/coverage), fail < 90%
+	@scripts/coverage.sh
+
+clean: ## Remove generated reports
+	@rm -rf $(REPORTS)
