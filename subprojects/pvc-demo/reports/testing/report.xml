@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites time="0.024">
+<testsuite name="lib.bats" tests="2" failures="0" errors="0" skipped="0" time="0.024" timestamp="2026-08-06T21:56:33" hostname="terminus">
+    <testcase classname="lib.bats" name="defaults" time="0.009" />
+    <testcase classname="lib.bats" name="overrides" time="0.015" />
+</testsuite>
+</testsuites>

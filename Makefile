@@ -14,7 +14,7 @@ COV_REPORTS  := $(REPORTS)/coverage
 
 .PHONY: help deps aws-env preflight floci-up floci-down audit-binds \
         cluster-up cluster-down cluster-recreate kubeconfig status \
-        pf-protect pf-unprotect test coverage clean
+        backup restore pf-protect pf-unprotect test coverage clean
 
 help: ## Show this help
 	@grep -hE '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) \
@@ -70,6 +70,12 @@ status: ## Show cluster nodes and info (warns if k3s image is unpinned)
 	@echo
 	@docker ps --format '{{.Names}}\t{{.Image}}' | grep -q 'rancher/k3s:latest' \
 		&& echo "WARN: k3s runs rancher/k3s:latest (unpinned — see cluster/floci.env)" || true
+
+backup: ## Back up the k3s data volume to the host persistence root
+	@scripts/backup.sh
+
+restore: ## Restore the k3s data volume from a host backup (cluster must be down)
+	@scripts/restore.sh
 
 pf-protect: ## Install a macOS pf backstop blocking lab ports on non-loopback ifaces (sudo)
 	@scripts/pf-protect.sh
