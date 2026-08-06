@@ -16,6 +16,12 @@ services:
     container_name: ${FLOCI_CONTAINER:-floci}
     ports:
       - "${FLOCI_BIND:-127.0.0.1}:${FLOCI_PORT:-4566}:4566"
+      # ELBv2 listeners bind 0.0.0.0 INSIDE this container. Pre-publishing the
+      # listener range LOOPBACK-ONLY means they are reachable at 127.0.0.1:<port>
+      # but never on another interface — this is what makes the ELB exposure
+      # (PLAN's "unfixable 0.0.0.0") fixable. The elbv2 subproject allocates
+      # listener ports from this range.
+      - "${FLOCI_BIND:-127.0.0.1}:${ELB_PORT_MIN:-8080}-${ELB_PORT_MAX:-8099}:${ELB_PORT_MIN:-8080}-${ELB_PORT_MAX:-8099}"
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
       - ${FLOCI_DATA_DIR:-./.floci-data}:/app/data

@@ -13,7 +13,10 @@ set -euo pipefail
 
 ANCHOR="floci.groundzero"
 ANCHOR_FILE="/etc/pf.anchors/${ANCHOR}"
-PORTS="4566, 5100, 6500:6599, 7000:7999"   # emulator, ECR, k3s API, ELB listeners
+# The child containers Floci publishes on 0.0.0.0 (unfixable): ECR + k3s API.
+# The emulator (4566) and ELB listeners (8080-8099) are already loopback-only
+# via cluster/floci-compose.yaml, so they need no backstop.
+PORTS="5100, 6500:6599"
 
 if [ "${1:-}" = "--remove" ]; then
   sudo pfctl -a "$ANCHOR" -F all 2>/dev/null || true

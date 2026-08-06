@@ -35,13 +35,35 @@ provider "aws" {
   }
 }
 
+# Real VPC + two subnets. EKS accepts fake subnet ids, but ELBv2 does not
+# (create-load-balancer fails SubnetNotFound), so the lab provisions real
+# networking here in the substrate and the elbv2 subproject consumes the
+# outputs. Two AZs mirror how a real ALB spans subnets.
+resource "aws_vpc" "gz" {
+  cidr_block = "10.0.0.0/16"
+  tags       = { Name = "${var.cluster_name}-vpc" }
+}
+
+resource "aws_subnet" "a" {
+  vpc_id            = aws_vpc.gz.id
+  cidr_block        = "10.0.1.0/24"
+  availability_zone = "${var.region}a"
+  tags              = { Name = "${var.cluster_name}-a" }
+}
+
+resource "aws_subnet" "b" {
+  vpc_id            = aws_vpc.gz.id
+  cidr_block        = "10.0.2.0/24"
+  availability_zone = "${var.region}b"
+  tags              = { Name = "${var.cluster_name}-b" }
+}
+
 resource "aws_eks_cluster" "gz" {
   name     = var.cluster_name
   role_arn = "arn:aws:iam::${var.account_id}:role/eks-role"
   version  = var.k8s_version
 
   vpc_config {
-    subnet_ids         = ["subnet-11111111", "subnet-22222222"]
-    security_group_ids = ["sg-11111111"]
+    subnet_ids = [aws_subnet.a.id, aws_subnet.b.id]
   }
 }
