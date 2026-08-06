@@ -1,0 +1,88 @@
+# neo4j:5.20-community as a StatefulSet. Ported from the sibling kind lab with
+# two substrate changes for Floci:
+#   - storageClassName: local-path (k3s built-in) instead of the host-backed
+#     static host-local PV. No __NODE__ rendering, no static PV object.
+#   - NO prep-storage chown Job. That existed only to work around Podman's
+#     virtiofs `nobody` squash on macOS host mounts. Floci's storage is the k3s
+#     container's Linux-native named volume, so fsGroup: 7474 is sufficient.
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: neo4j
+  namespace: notes-graph
+  labels:
+    app: neo4j
+spec:
+  serviceName: neo4j
+  replicas: 1
+  selector:
+    matchLabels:
+      app: neo4j
+  template:
+    metadata:
+      labels:
+        app: neo4j
+    spec:
+      securityContext:
+        # Run as neo4j's own uid/gid; fsGroup chowns the mounted local-path
+        # volume so the non-root process can write /data.
+        runAsUser: 7474
+        runAsGroup: 7474
+        fsGroup: 7474
+      containers:
+        - name: neo4j
+          image: neo4j:5.20-community
+          imagePullPolicy: IfNotPresent
+          ports:
+            - { name: http, containerPort: 7474 }
+            - { name: bolt, containerPort: 7687 }
+          envFrom:
+            - secretRef:
+                name: neo4j-auth
+          env:
+            - name: NEO4J_PLUGINS
+              value: '["apoc"]'
+            # Address the Browser advertises for Bolt auto-connect. Reachable
+            # once you run `make forward` (port-forward 7687 to the host).
+            - name: NEO4J_server_default__advertised__address
+              value: "127.0.0.1"
+            - name: NEO4J_server_memory_heap_initial__size
+              value: "1G"
+            - name: NEO4J_server_memory_heap_max__size
+              value: "1G"
+            - name: NEO4J_server_memory_pagecache_size
+              value: "512m"
+            # Idle power budget (laptop): stretch checkpoints on an idle graph.
+            - name: NEO4J_db_checkpoint_interval_time
+              value: "1h"
+          volumeMounts:
+            - { name: data, mountPath: /data }
+            - { name: logs, mountPath: /logs }
+          startupProbe:
+            tcpSocket: { port: 7687 }
+            periodSeconds: 5
+            failureThreshold: 60      # up to 5 min to come up
+          readinessProbe:
+            tcpSocket: { port: 7687 }
+            periodSeconds: 30
+            failureThreshold: 3
+          livenessProbe:
+            tcpSocket: { port: 7687 }
+            periodSeconds: 60
+            failureThreshold: 3
+          resources:
+            requests: { cpu: "250m", memory: 1Gi }
+            limits: { memory: 2Gi }
+      volumes:
+        - name: logs
+          emptyDir: {}
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+        labels: { app: neo4j }
+      spec:
+        accessModes: [ReadWriteOnce]
+        storageClassName: local-path
+        resources:
+          requests:
+            storage: 10Gi
