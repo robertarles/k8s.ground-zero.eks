@@ -5,7 +5,7 @@
 setup() {
   REPO="$(cd "$BATS_TEST_DIRNAME/.." && pwd)"
   unset CLUSTER_NAME AWS_DEFAULT_REGION AWS_ACCOUNT_ID AWS_ENDPOINT_URL \
-        FLOCI_CONTAINER FLOCI_PORT ECR_CONTAINER ECR_PORT
+        FLOCI_CONTAINER FLOCI_PORT ECR_CONTAINER ECR_PORT AWS_PROFILE_NAME
   source "$REPO/scripts/lib.sh"
 }
 
@@ -26,6 +26,12 @@ setup() {
 
 @test "kube_context is the cluster ARN" {
   [ "$(kube_context)" = "arn:aws:eks:us-east-1:000000000000:cluster/groundzero" ]
+}
+
+@test "aws_profile_name default and override" {
+  [ "$(aws_profile_name)" = "groundzero" ]
+  run env AWS_PROFILE_NAME=other bash -c 'source "'"$REPO"'/scripts/lib.sh"; aws_profile_name'
+  [ "$output" = "other" ]
 }
 
 @test "eks/ecr container names" {

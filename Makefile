@@ -12,9 +12,9 @@ REPORTS      := reports
 TEST_REPORTS := $(REPORTS)/testing
 COV_REPORTS  := $(REPORTS)/coverage
 
-.PHONY: help deps aws-env preflight floci-up floci-down audit-binds \
+.PHONY: help deps aws-env aws-profile preflight floci-up floci-down audit-binds \
         cluster-up cluster-down cluster-recreate kubeconfig status \
-        backup restore pf-protect pf-unprotect test coverage reports-index clean
+        backup restore pf-protect pf-unprotect pf-protect-persist test coverage reports-index clean
 
 help: ## Show this help
 	@grep -hE '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) \
@@ -24,11 +24,17 @@ deps: ## Install dev dependencies (bats, kcov) via Homebrew
 	@command -v bats >/dev/null || brew install bats-core
 	@command -v kcov >/dev/null || brew install kcov
 
-aws-env: ## Print exports to drive the emulated AWS from your shell: eval "$$(make aws-env)"
+aws-env: aws-profile ## Print shell exports AND persist the 'groundzero' AWS profile (non-shell tools use the profile; eval "$$(make aws-env)" for this shell)
 	@echo "export AWS_ENDPOINT_URL=http://$(FLOCI_BIND):$(FLOCI_PORT)"
 	@echo "export AWS_DEFAULT_REGION=$(AWS_DEFAULT_REGION)"
 	@echo "export AWS_ACCESS_KEY_ID=$(AWS_ACCESS_KEY_ID)"
 	@echo "export AWS_SECRET_ACCESS_KEY=$(AWS_SECRET_ACCESS_KEY)"
+	@# Also point kubectl at the repo-local kubeconfig — otherwise kubectl falls
+	@# back to ~/.kube/config, which has no context for this cluster.
+	@echo "export KUBECONFIG=$(KUBECONFIG)"
+
+aws-profile: ## Configure a local ~/.aws 'groundzero' profile for Floci (never touches other profiles)
+	@scripts/aws-profile.sh
 
 preflight: ## Verify docker (Colima), aws/kubectl/jq, and Floci reachability
 	@scripts/preflight.sh
@@ -42,7 +48,7 @@ floci-down: ## Stop Floci (keeps state; 'make floci-down ARGS=--purge' drops it)
 audit-binds: ## Fail-closed exposure guard: refuse any 0.0.0.0 bind on lab resources
 	@scripts/audit-binds.sh
 
-cluster-up: ## Bring up Floci + the emulated EKS cluster + kubeconfig (idempotent)
+cluster-up: floci-up ## Bring up Floci + the emulated EKS cluster + kubeconfig (idempotent)
 	@scripts/floci-up.sh
 	@scripts/preflight.sh
 	@scripts/cluster-up.sh
@@ -82,6 +88,9 @@ pf-protect: ## Install a macOS pf backstop blocking lab ports on non-loopback if
 
 pf-unprotect: ## Remove the macOS pf backstop (sudo)
 	@scripts/pf-protect.sh --remove
+
+pf-protect-persist: ## One-time (sudo): reapply pf-protect on every boot, no sudo needed again ('make pf-protect-persist ARGS=--remove' to undo)
+	@scripts/pf-protect-persist.sh $(ARGS)
 
 test: ## Run unit + live smoke tests (JUnit XML -> reports/testing)
 	@mkdir -p $(TEST_REPORTS)

@@ -1,8 +1,15 @@
 #!/usr/bin/env bash
 # Write a repo-local kubeconfig (./.kube/config) for the emulated EKS cluster.
-# The kubeconfig's exec credential plugin (`aws eks get-token`) needs the Floci
-# endpoint + creds at kubectl-runtime; we embed them into the exec block so a
-# bare `kubectl --kubeconfig ./.kube/config ...` works without extra env.
+# The kubeconfig's exec credential plugin (`aws eks get-token`) needs Floci's
+# endpoint + creds at kubectl-runtime. Rather than embedding raw env vars into
+# the exec block (fragile: needed python3+pyyaml, silently no-op'd without
+# it — `env: null` in the committed-looking output, breaking any consumer
+# that isn't an `eval "$(make aws-env)"` shell), we bake in `--profile
+# <name>` instead: `aws eks update-kubeconfig --profile` adds it to the exec
+# plugin's own args, and that profile (aws-profile.sh; region + endpoint_url
+# + fake creds) makes token generation fully self-contained — works for
+# kubectl in any shell AND for non-shell consumers (GUI apps, menubar
+# clients, cron) that exec the plugin with no inherited environment at all.
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -16,33 +23,11 @@ export AWS_DEFAULT_REGION="$(aws_region)"
 export AWS_ACCESS_KEY_ID="${AWS_ACCESS_KEY_ID:-test}"
 export AWS_SECRET_ACCESS_KEY="${AWS_SECRET_ACCESS_KEY:-test}"
 
+# Ensure the profile the exec plugin will reference actually exists — cheap
+# and idempotent (aws configure set), safe to run every time.
+"$HERE/aws-profile.sh" >/dev/null
+
 KCFG="$REPO/.kube/config"
 mkdir -p "$(dirname "$KCFG")"
-aws eks update-kubeconfig --name "$(cluster)" --kubeconfig "$KCFG" >/dev/null
-echo "wrote $KCFG (context $(kube_context))"
-
-# Embed endpoint + creds into the exec block so the token plugin works stand-alone.
-python3 - "$KCFG" "$AWS_ENDPOINT_URL" "$AWS_DEFAULT_REGION" \
-         "$AWS_ACCESS_KEY_ID" "$AWS_SECRET_ACCESS_KEY" <<'PY' || \
-  echo "note: could not embed env (pyyaml missing); use 'eval \"\$(make aws-env)\"' before kubectl" >&2
-import sys
-try:
-    import yaml
-except ImportError:
-    sys.exit(2)
-path, ep, region, akid, asak = sys.argv[1:6]
-with open(path) as f:
-    cfg = yaml.safe_load(f)
-want = {"AWS_ENDPOINT_URL": ep, "AWS_DEFAULT_REGION": region,
-        "AWS_ACCESS_KEY_ID": akid, "AWS_SECRET_ACCESS_KEY": asak}
-for u in cfg.get("users", []):
-    ex = u.get("user", {}).get("exec")
-    if not ex:
-        continue
-    env = {e["name"]: e for e in ex.get("env") or []}
-    for k, v in want.items():
-        env[k] = {"name": k, "value": v}
-    ex["env"] = list(env.values())
-with open(path, "w") as f:
-    yaml.safe_dump(cfg, f, default_flow_style=False)
-PY
+aws eks update-kubeconfig --name "$(cluster)" --profile "$(aws_profile_name)" --kubeconfig "$KCFG" >/dev/null
+echo "wrote $KCFG (context $(kube_context), exec plugin uses profile '$(aws_profile_name)')"

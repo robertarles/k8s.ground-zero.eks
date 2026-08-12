@@ -1,0 +1,62 @@
+# NOT APPLIED TODAY. Forward-looking overlay for reproducing this cluster on
+# real AWS EKS (Disney network), once Phase 0 lab validation here is done.
+# No `make` target in this subproject applies this file yet — it exists so
+# the shape of a real deployment is visible now, not invented later. Before
+# using it for a real dev/prod cluster: split it into values/dev.yaml and
+# values/prod.yaml (differing at least in sizing and the LB annotations
+# below), fill in the TODOs, and wire real Makefile targets.
+
+neo4j:
+  # Real commercial license key required — replace "eval" (see values/lab.yaml)
+  # with "yes", and mount/reference the key via the chart's `licenses` volume
+  # (see Neo4j Kubernetes docs). Never commit the key.
+  acceptLicenseAgreement: "yes"
+  # Full format (requests + limits independently) — the chart still enforces
+  # its 0.5 cpu / 2Gi floor on the requests values (see values/lab.yaml).
+  resources:
+    requests:
+      cpu: "1000m"
+      memory: "4Gi"
+    limits:
+      memory: "8Gi"
+
+volumes:
+  data:
+    dynamic:
+      # TODO: the real EBS-CSI storageClass name in the target EKS cluster.
+      storageClassName: gp3
+      accessModes: [ReadWriteOnce]
+      requests:
+        storage: 100Gi
+  backups:
+    dynamic:
+      storageClassName: gp3
+      accessModes: [ReadWriteOnce]
+      requests:
+        storage: 50Gi
+
+podSpec:
+  # Real multi-node cluster: keep the 3 cores on separate nodes (chart default).
+  podAntiAffinity: true
+
+services:
+  neo4j:
+    enabled: true
+    spec:
+      type: LoadBalancer
+    annotations:
+      # AWS NLB via the AWS Load Balancer Controller — Bolt is a binary
+      # protocol and needs L4, same reason the Floci lab can't put it behind
+      # elbv2's ALB emulation. This is the "configurable addressable IP"
+      # mechanism: pin the NLB to Elastic IPs so the address is stable
+      # across recreation, instead of a fresh ephemeral IP every time.
+      service.beta.kubernetes.io/aws-load-balancer-type: "external"
+      service.beta.kubernetes.io/aws-load-balancer-nlb-target-type: "ip"
+      service.beta.kubernetes.io/aws-load-balancer-scheme: "internet-facing" # or "internal"
+      # TODO: one EIP allocation ID per subnet/AZ the NLB spans.
+      service.beta.kubernetes.io/aws-load-balancer-eip-allocations: "eipalloc-XXXXXXXX"
+
+config:
+  server.memory.heap.initial_size: "2G"
+  server.memory.heap.max_size: "2G"
+  server.memory.pagecache.size: "2G"

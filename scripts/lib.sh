@@ -20,6 +20,13 @@ floci_endpoint()  { printf '%s' "${AWS_ENDPOINT_URL:-http://127.0.0.1:4566}"; }
 floci_container() { printf '%s' "${FLOCI_CONTAINER:-floci}"; }
 floci_port()      { printf '%s' "${FLOCI_PORT:-4566}"; }
 
+# Name of the local AWS CLI profile carrying Floci's fake creds + endpoint
+# (see aws-profile.sh). Baked into the kubeconfig's exec plugin args by
+# kubeconfig.sh so token generation is self-contained — no ambient env vars
+# needed, which is what makes it work for non-shell consumers (GUI apps,
+# menubar clients, cron) and not just an `eval "$(make aws-env)"` terminal.
+aws_profile_name() { printf '%s' "${AWS_PROFILE_NAME:-groundzero}"; }
+
 # The kubectl context that `aws eks update-kubeconfig` creates: the cluster ARN.
 kube_context() {
   printf 'arn:aws:eks:%s:%s:cluster/%s' "$(aws_region)" "$(aws_account)" "$(cluster)"

@@ -61,7 +61,7 @@ spec:
           startupProbe:
             tcpSocket: { port: 7687 }
             periodSeconds: 5
-            failureThreshold: 60      # up to 5 min to come up
+            failureThreshold: 60 # up to 5 min to come up
           readinessProbe:
             tcpSocket: { port: 7687 }
             periodSeconds: 30
