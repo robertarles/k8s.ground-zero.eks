@@ -9,41 +9,18 @@ free that runs on a laptop.
 Sibling to [`k8s.ground-zero`](../k8s.ground-zero) (the kind-on-Podman lab). Both exist; that one
 is the kind lab, this one is the AWS lab.
 
-> **Substrate:** Floci runs over **Docker (provided by Colima)** on this machine — there is no
-> Podman here. `floci 0.2.0` CLI, `floci/floci` server v1.6.0.
-
-## Honest capability boundary
-
-This emulator teaches some things fully and others not at all. Do not learn the wrong lesson from it.
-
-| Concern | Reality | Verdict |
-|---|---|---|
-| EKS **control plane API** (create/describe/delete, kubeconfig, IAM-shaped token auth) | Real, works end to end | ✅ teaches the paradigm |
-| **ELBv2** — ALB/NLB, target groups, listeners, path rules, health checks | Real control plane + real HTTP forwarding | ✅ **the strongest reason to build this** |
-| **ECR** — push/pull, lifecycle policies, in-cluster pulls | Real OCI registry (`registry:2`) | ✅ |
-| **Terraform / IaC** against all of the above | Standard SDK surface | ✅ |
-| **PVCs / StorageClasses** | k3s built-in `local-path` provisioner only | ⚠️ teaches k8s PVC mechanics, **not** EBS/CSI |
-| **EBS CSI driver** | Does not exist in Floci | ❌ out of scope |
-| **Multi-node scheduling, nodegroups, autoscaling** | Nodegroups are metadata; the cluster is one k3s container | ❌ out of scope |
-| **Host-backed durable storage** | Named Docker volume, no host bind hook | ⚠️ see storage notes |
-| **Exposure policy** (never bind `0.0.0.0`) | Floci violates it in child containers, unfixable by config | 🚨 see Safety |
-
 ## Safety — network exposure (default deny)
 
-This laptop joins untrusted Wi-Fi. Every host-published port must bind a **specific** address,
-never all-interfaces. Floci does not respect this: its child containers (k3s API `6500-6599`, ECR
+Floci does not run on loopback: its child containers (k3s API `6500-6599`, ECR
 registry `5100`, ELBv2 listeners) publish on `0.0.0.0`, and there is no config knob to stop them.
 
-The lab responds two ways:
+The project responds two ways:
 
 1. The emulator itself (`4566`) is published **loopback-only** via `cluster/floci-compose.yaml`.
-2. `make audit-binds` is a **fail-closed** guard: it enumerates every Floci-owned container's
-   published binds and the host's LISTEN sockets, and refuses to proceed on any all-interfaces
-   exposure — unless `ALLOW_EXPOSED=1` (explicit override) or the pf backstop is installed.
-3. `make pf-protect` installs a macOS `pf` anchor that drops inbound to the lab's ports on every
+2. `sudo` required: `make pf-protect` installs a macOS `pf` anchor that drops inbound to the lab's ports on every
    non-loopback interface — the real mitigation for the child ports Floci won't let us pin.
 
-**Never run the lab on public Wi-Fi without the pf backstop.**
+**Never run this lab on public Wi-Fi without the pf backstop.**
 
 ## Quickstart
 
@@ -51,8 +28,10 @@ The lab responds two ways:
 make deps           # bats, kcov (Homebrew)
 make cluster-up     # Floci (loopback) + emulated EKS cluster + repo-local kubeconfig
 eval "$(make aws-env)"   # point your shell's aws CLI at the emulator
+make aws-profile # setup local access to lab
+make kubeconfig  # setup local access to lab
 aws eks list-clusters
-kubectl --kubeconfig ./.kube/config get nodes
+kubectl get nodes
 make cluster-down
 ```
 
@@ -60,7 +39,7 @@ make cluster-down
 
 ## Layout
 
-```
+```pre
 Makefile                 # help default; SDLC interface
 cluster/
   floci.env              # pinned image digests, region, ports
@@ -92,8 +71,8 @@ reports/                 # generated (gitignored)
 Established by building the lab against a live Floci v1.6.0 (details in the memory notes and
 each subproject README):
 
-- **Runs on Docker/Colima**, not Podman — `PLAN.md`'s Podman premise (V1) is retired.
-- **ELBv2 `target-type=ip` forwards real HTTP** (V3): register the k3s container's IP on
+- **Should run on Docker and Colima** Colima is the tested base.
+- **ELBv2 `target-type=ip` forwards real HTTP** Makes the cluster ports available to your localhost (V3): register the k3s container's IP on
   *Floci's own* network (not the k8s InternalIP) + a Service NodePort.
 - **ELB listeners are made loopback-safe** by pre-publishing the listener range on the Floci
   container in compose — resolving PLAN's "ELB binds 0.0.0.0, unfixable" risk.
@@ -101,9 +80,3 @@ each subproject README):
   `make backup`/`restore` of the k3s named volume — not EBS.
 - **ECR**: in-cluster pulls of the AWS-native URI work via Floci's injected containerd mirror;
   host pushes go via `localhost:5100` (Docker's HTTP exemption) to the same store.
-
-## Status
-
-Full build complete (PLAN.md Phases 0–7), each phase verified live. The cluster, ECR, ELBv2,
-pvc-demo, and notes-graph subprojects all work end to end. Work is tracked in `beans`
-(run `beans prime`). Run `make help` and each `subprojects/*/` `make help` to explore.

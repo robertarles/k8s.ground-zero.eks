@@ -67,8 +67,16 @@ sudo tee -a "$PFCONF" >/dev/null <<EOF
 $MARK_BEGIN
 # Blocks Floci's all-interfaces lab ports on any non-loopback interface.
 # Loopback traffic (make forward, kubectl, etc.) is unaffected.
-block drop in quick proto tcp from any to any port { $PORTS }
+#
+# ORDER MATTERS: both rules use quick, so pf stops at the FIRST match. The
+# loopback exception has to come before the general block, or it never gets
+# reached — the block has no interface restriction, so it matches lo0 too,
+# and being first+quick it would win over the pass rule every time (this
+# broke local kubectl/docker access entirely until this reorder — the
+# pfctl -n dry-run check only validates syntax, it can't catch a rule-order
+# logic bug like this).
 pass  in quick on lo0 proto tcp from any to any port { $PORTS } flags S/SA keep state
+block drop in quick proto tcp from any to any port { $PORTS }
 $MARK_END
 EOF
 
@@ -86,5 +94,20 @@ if ! pfctl -n -f "$PFCONF" >/tmp/pf-protect-dryrun.log 2>&1; then
 fi
 
 sudo pfctl -f "$PFCONF" -e 2>/dev/null || sudo pfctl -f "$PFCONF"
+
+# Behavioral self-check: syntax validity says nothing about rule ORDER bugs
+# (exactly what broke loopback access previously — both rules were valid,
+# quick, and in the wrong order). For any of our ports that already has a
+# listener, confirm loopback can still reach it; if not, roll back
+# immediately instead of leaving the host cut off from its own containers.
+for p in 5100 6500; do
+  lsof -nP -iTCP:"$p" -sTCP:LISTEN >/dev/null 2>&1 || continue
+  nc -z -w2 127.0.0.1 "$p" 2>/dev/null && continue
+  echo "REFUSING — port $p has a listener but is no longer reachable via loopback (rule-order bug?). Rolling back." >&2
+  remove_block
+  sudo pfctl -f "$PFCONF"
+  exit 1
+done
+
 echo "pf backstop loaded directly in $PFCONF: lab ports blocked on non-loopback interfaces"
 echo "verify: sudo pfctl -s rules   (look for the block/pass lines, not just an anchor reference)"
