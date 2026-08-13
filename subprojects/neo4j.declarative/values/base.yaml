@@ -1,0 +1,25 @@
+# Shared Neo4j Enterprise cluster settings — common to every deployment
+# target this subproject supports (the Floci lab today). Mirrors
+# neo4j.enterprise/values/base.yaml; substrate-specific knobs (storage
+# class, exposure, resource sizing, license source) live in the per-target
+# overlay layered on top via helm_release's `values` list (neo4j.tf).
+neo4j:
+  edition: enterprise
+  passwordFromSecret: neo4j-declarative-auth
+  # 3 cores required before the cluster reports ready (raft quorum).
+  minimumClusterSize: 3
+
+# Discovery is Kubernetes-native (dbms.cluster.discovery.resolver_type: K8S,
+# derived by the chart) — each core's RBAC lets it list its peers by label, no
+# static discovery-member list to maintain across the 3 releases.
+
+# Give backups their own dynamically-provisioned volume, never the `data`
+# volume — a corrupt/lost data volume must not also take the backup with it.
+# The actual storageClassName is substrate-specific (see the overlay).
+volumes:
+  data:
+    mode: dynamic
+  backups:
+    mode: dynamic
+
+logInitialPassword: false

@@ -1,0 +1,15 @@
+# Floci lab overlay for ArgoCD — sized for a tiny single-node cluster, no
+# ingress/TLS story yet (same "no cloud LoadBalancer controller" constraint
+# neo4j.declarative/values/lab.yaml documents for its own services).
+configs:
+  params:
+    server.insecure: true # plain HTTP — no ingress/cert-manager in this lab
+
+dex:
+  enabled: false # no external SSO in a laptop lab; local `admin` login only
+
+notifications:
+  enabled: false # nothing subscribes to deployment notifications here
+
+applicationSet:
+  enabled: true # cheap to leave on now — the natural next step once dev/prod land

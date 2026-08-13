@@ -1,0 +1,45 @@
+# Floci lab overlay for Gitea — single Floci node, tiny fixed memory budget
+# (same constraint neo4j.declarative/values/lab.yaml documents). The chart
+# defaults to a full postgresql-ha + valkey-cluster stack; none of that is
+# appropriate here, so everything below collapses to in-process/sqlite
+# equivalents — this is a git relay for one small monorepo, not a multi-user
+# Gitea instance.
+postgresql-ha:
+  enabled: false
+postgresql:
+  enabled: false
+valkey-cluster:
+  enabled: false
+valkey:
+  enabled: false
+
+persistence:
+  enabled: true
+  storageClass: local-path
+  size: 2Gi
+
+gitea:
+  config:
+    database:
+      DB_TYPE: sqlite3
+    session:
+      PROVIDER: memory
+    cache:
+      ADAPTER: memory
+    queue:
+      TYPE: level
+    repository:
+      # First `git push` from the laptop auto-creates the repo under the
+      # admin user — no manual "create repo" step in the UI/API.
+      ENABLE_PUSH_CREATE_USER: true
+      DEFAULT_PUSH_CREATE_PRIVATE: false
+    server:
+      # The elbv2 ALB is HTTP/L7-only (see elbv2/scripts/apply.sh's
+      # `create-target-group --protocol HTTP`) — raw git+ssh could never be
+      # exposed through it anyway. Smart-HTTP push/pull is all that's needed.
+      DISABLE_SSH: true
+
+service:
+  http:
+    type: ClusterIP
+    port: 3000

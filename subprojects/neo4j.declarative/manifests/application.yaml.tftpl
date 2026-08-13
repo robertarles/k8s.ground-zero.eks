@@ -1,0 +1,41 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: neo4j-declarative-${server}
+  namespace: ${argocd_namespace}
+  labels:
+    app.kubernetes.io/part-of: neo4j-declarative
+  # Required for `make down`/`destroy`'s `kubectl delete application` to
+  # cascade-delete the rendered Helm resources instead of just removing
+  # ArgoCD's own bookkeeping object.
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  sources:
+    - repoURL: https://helm.neo4j.com/neo4j
+      chart: neo4j
+      targetRevision: ${chart_version}
+      helm:
+        releaseName: ${server}
+        valueFiles:
+          - $values/subprojects/neo4j.declarative/values/base.yaml
+          - $values/subprojects/neo4j.declarative/values/lab.yaml
+        parameters:
+          - name: neo4j.name
+            value: ${cluster_name}
+    - repoURL: ${gitops_repo_url}
+      targetRevision: ${gitops_repo_revision}
+      ref: values
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: ${namespace}
+  syncPolicy:
+    automated:
+      prune: true
+      # selfHeal deliberately omitted: unverified whether ArgoCD's health
+      # check ever flags a StatefulSet "Degraded" (vs. just "Progressing")
+      # during the 3-way raft formation window covered by
+      # minimumClusterSize: 3 — enable only after confirming that's clean.
+    syncOptions:
+      - CreateNamespace=false

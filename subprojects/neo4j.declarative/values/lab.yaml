@@ -1,0 +1,55 @@
+# Floci lab overlay — applied on top of values/base.yaml. Identical in spirit
+# to neo4j.enterprise/values/lab.yaml; see that subproject's README
+# ("Resource sizing") for why these knobs exist.
+#
+# Floci is a SINGLE-NODE k3s-in-a-container substrate with a small, fixed
+# memory budget. Every knob below exists to fit that constraint or to route
+# around something Floci can't do (no real cloud LoadBalancer controller).
+
+neo4j:
+  # Accept the Enterprise license for evaluation/lab use — no real license
+  # key. Lab use only.
+  acceptLicenseAgreement: eval
+  # The chart HARD-FAILS below 0.5 cpu / 2Gi memory (neo4j/templates/_helpers.tpl,
+  # neo4j.resources.evaluateCPU / evaluateMemory) — this is not a tunable knob,
+  # it's the vendor's enforced floor per instance. 3 cores therefore need at
+  # least 1.5 cpu / 6Gi memory total.
+  resources:
+    cpu: "0.5"
+    memory: "2Gi"
+
+volumes:
+  data:
+    dynamic:
+      storageClassName: local-path
+      accessModes: [ReadWriteOnce]
+      requests:
+        storage: 5Gi
+  backups:
+    dynamic:
+      storageClassName: local-path
+      accessModes: [ReadWriteOnce]
+      requests:
+        storage: 2Gi
+
+podSpec:
+  # Floci runs ONE k3s node. The chart's default pod anti-affinity is a
+  # *required* cross-host rule — left on, server-2 and server-3 would sit
+  # Pending forever.
+  podAntiAffinity: false
+
+services:
+  # No cloud LoadBalancer controller in Floci — this Service would sit
+  # <pending> forever if enabled. HTTP browser access goes through the
+  # elbv2 subproject instead (elb-routes.conf); Bolt via `make forward`.
+  neo4j:
+    enabled: false
+
+config:
+  # Modest heap/pagecache even though the container gets the chart's 2Gi
+  # floor — this is a lab cluster on an idle graph, not a sizing exercise.
+  server.memory.heap.initial_size: "512m"
+  server.memory.heap.max_size: "512m"
+  server.memory.pagecache.size: "256m"
+  # Idle power budget (laptop lab): stretch checkpoints on an idle graph.
+  db.checkpoint.interval.time: "1h"
