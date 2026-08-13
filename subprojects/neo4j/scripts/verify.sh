@@ -58,7 +58,7 @@ make -C "$SUB" up >/dev/null
 wait_cyq "$seed"
 n="$(count_marker "$seed" "$marker")"
 [ "${n:-0}" -ge 1 ] || { echo "FAIL — marker did not survive down/up" >&2; exit 1; }
-echo "OK — neo4j declarative cluster data survived down/up (PVCs retained)"
+echo "OK — neo4j-heimdall cluster data survived down/up (PVCs retained)"
 
 # ALB reachability (expose first if needed).
 "$ROOT/subprojects/elbv2/scripts/apply.sh" >/dev/null 2>&1 || true
