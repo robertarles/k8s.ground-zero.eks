@@ -9,6 +9,15 @@ neo4j:
   # 3 cores required before the cluster reports ready (raft quorum).
   minimumClusterSize: 3
 
+# The chart's _helpers.tpl validates passwordFromSecret with a Helm `lookup`
+# call against the live cluster — which ArgoCD's repo-server does not
+# perform during manifest generation (by design, for reproducible/cached
+# rendering), so the chart always sees an empty lookup result and fails
+# with "Secret ... not found" even though it genuinely exists (Terraform
+# creates it before ArgoCD ever syncs). disableLookups is the chart's own
+# documented escape hatch for exactly this template-only-rendering case.
+disableLookups: true
+
 # Discovery is Kubernetes-native (dbms.cluster.discovery.resolver_type: K8S,
 # derived by the chart) — each core's RBAC lets it list its peers by label, no
 # static discovery-member list to maintain across the 3 releases.
