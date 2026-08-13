@@ -33,7 +33,7 @@ up: init ## Apply the ArgoCD Application objects (idempotent), wait for ArgoCD s
 	@echo "expose the HTTP browser via the ALB: 'make expose'  (Bolt: 'make forward')"
 
 down: ## Remove the workload via ArgoCD cascade-delete but KEEP data/backups PVCs
-	@kubectl -n argocd delete application $(SERVERS:%=neo4j-declarative-%) --wait=true --ignore-not-found
+	@$(TF) destroy -auto-approve -target='null_resource.argocd_app_apply'
 	@$(MAKE) --no-print-directory expose || true
 
 destroy: ## Delete everything Terraform manages, including the namespace and its data (irreversible)
