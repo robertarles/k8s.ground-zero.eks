@@ -1,4 +1,4 @@
-# Same pattern as neo4j.declarative/providers.tf — both providers read the
+# Same pattern as subprojects/neo4j/providers.tf — both providers read the
 # repo-local kubeconfig kubectl/helm already use (scripts/kubeconfig.sh).
 locals {
   kubeconfig_path = "${path.module}/../../.kube/config"

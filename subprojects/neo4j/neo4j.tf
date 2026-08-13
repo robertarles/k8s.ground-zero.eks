@@ -30,7 +30,7 @@ resource "null_resource" "argocd_app_apply" {
   triggers = {
     rendered_sha     = sha256(local_file.argocd_app[each.key].content)
     kubeconfig_path  = local.kubeconfig_path
-    application_name = "neo4j-declarative-${each.key}"
+    application_name = "heimdall-${each.key}"
     argocd_namespace = var.argocd_namespace
   }
 

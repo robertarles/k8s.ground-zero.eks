@@ -5,7 +5,7 @@
 #
 # Credentials embedded in the remote URL land in .git/config in plaintext —
 # consistent with this repo's existing lab-only convention of committing fake
-# credentials inline (see neo4j.declarative's NEO4J_AUTH secret). Never do
+# credentials inline (see subprojects/neo4j's NEO4J_AUTH secret). Never do
 # this with a real password/remote.
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -13,11 +13,11 @@ ROOT="$(cd "$HERE/../../.." && pwd)"
 source "$HERE/lib.sh"
 export KUBECONFIG="$ROOT/.kube/config"
 
-listen="$(go_gitea_http_listen)"
-user="$(go_gitea_user)"
-pw="$(go_gitea_password)"
-repo="$(go_repo_name)"
-remote="$(go_gitea_remote_name)"
+listen="$(gitops_gitea_http_listen)"
+user="$(gitops_gitea_user)"
+pw="$(gitops_gitea_password)"
+repo="$(gitops_repo_name)"
+remote="$(gitops_gitea_remote_name)"
 
 curl -sf -m5 "http://127.0.0.1:${listen}/api/v1/version" >/dev/null \
   || { echo "Gitea not reachable at 127.0.0.1:${listen} — run 'make -C $ROOT/subprojects/elbv2 apply' first" >&2; exit 1; }
@@ -38,5 +38,5 @@ echo "verifying..."
 git ls-remote "$remote" >/dev/null
 echo "OK — remote '$remote' pushed."
 echo
-echo "in-cluster URL for neo4j.declarative's gitops_repo_url variable:"
-echo "  $(go_gitea_in_cluster_url)"
+echo "in-cluster URL for subprojects/neo4j's gitops_repo_url variable:"
+echo "  $(gitops_gitea_in_cluster_url)"

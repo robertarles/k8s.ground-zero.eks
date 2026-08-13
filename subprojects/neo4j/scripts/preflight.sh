@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
-# Guard rails 'terraform apply' can't give as clear an error for: reuses the
-# same checks neo4j.enterprise/scripts/up.sh ran before its helm loop.
+# Guard rails 'terraform apply' can't give as clear an error for.
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$HERE/../../.." && pwd)"

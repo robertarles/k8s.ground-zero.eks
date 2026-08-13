@@ -1,11 +1,11 @@
 # Shared Neo4j Enterprise cluster settings — common to every deployment
-# target this subproject supports (the Floci lab today). Mirrors
-# neo4j.enterprise/values/base.yaml; substrate-specific knobs (storage
-# class, exposure, resource sizing, license source) live in the per-target
-# overlay layered on top via helm_release's `values` list (neo4j.tf).
+# target this subproject supports (the Floci lab today). Substrate-specific
+# knobs (storage class, exposure, resource sizing, license source) live in
+# the per-target overlay layered on top via the ArgoCD Application's
+# helm.valueFiles (manifests/application.yaml.tftpl).
 neo4j:
   edition: enterprise
-  passwordFromSecret: neo4j-declarative-auth
+  passwordFromSecret: neo4j-heimdall-auth
   # 3 cores required before the cluster reports ready (raft quorum).
   minimumClusterSize: 3
 

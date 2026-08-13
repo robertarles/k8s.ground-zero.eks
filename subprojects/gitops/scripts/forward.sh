@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
 # Port-forward the ArgoCD UI/API (foreground). Prints the initial admin
 # password (auto-created by argocd-server on first boot in
-# argocd-initial-admin-secret) alongside the forward, same convention as
-# neo4j.enterprise/README stating default lab credentials plainly.
+# argocd-initial-admin-secret) alongside the forward — default lab
+# credentials stated plainly rather than hidden.
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$HERE/../../.." && pwd)"
 source "$HERE/lib.sh"
 export KUBECONFIG="$ROOT/.kube/config"
-ns="$(go_argocd_ns)"
+ns="$(gitops_argocd_ns)"
 
 kubectl -n "$ns" rollout status deploy/argocd-server --timeout=180s
 

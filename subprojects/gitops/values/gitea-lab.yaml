@@ -1,5 +1,5 @@
 # Floci lab overlay for Gitea — single Floci node, tiny fixed memory budget
-# (same constraint neo4j.declarative/values/lab.yaml documents). The chart
+# (same constraint subprojects/neo4j/values/lab.yaml documents). The chart
 # defaults to a full postgresql-ha + valkey-cluster stack; none of that is
 # appropriate here, so everything below collapses to in-process/sqlite
 # equivalents — this is a git relay for one small monorepo, not a multi-user

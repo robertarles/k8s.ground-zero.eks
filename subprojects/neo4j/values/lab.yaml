@@ -1,6 +1,5 @@
-# Floci lab overlay — applied on top of values/base.yaml. Identical in spirit
-# to neo4j.enterprise/values/lab.yaml; see that subproject's README
-# ("Resource sizing") for why these knobs exist.
+# Floci lab overlay — applied on top of values/base.yaml. See this
+# subproject's README ("Resource sizing") for why these knobs exist.
 #
 # Floci is a SINGLE-NODE k3s-in-a-container substrate with a small, fixed
 # memory budget. Every knob below exists to fit that constraint or to route

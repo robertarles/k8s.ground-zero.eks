@@ -6,8 +6,7 @@
 # Content gets IN via `git push` from the laptop, over HTTP, through the
 # elbv2 ALB route in elb-routes.conf (port 8084) — see scripts/bootstrap-repo.sh.
 # The official chart is used deliberately, not a hand-rolled git-http-backend
-# container — same "prefer a vendor chart over re-deriving a solved problem"
-# reasoning as neo4j.enterprise's README ("Why Helm, unlike the other subprojects").
+# container — prefer a vendor chart over re-deriving a solved problem.
 resource "helm_release" "gitea" {
   name       = "gitea"
   repository = "https://dl.gitea.com/charts/"

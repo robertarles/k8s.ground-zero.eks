@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Prove the raft-of-3 does what this subproject exists for:
-#   1. up -> write a marker on server-1 -> read it back on server-2 AND
-#      server-3 (raft replication, not just "the pod I wrote to still has it")
+#   1. up -> write a marker on neo4j-server-1 -> read it back on
+#      neo4j-server-2 AND neo4j-server-3 (raft replication, not just "the
+#      pod I wrote to still has it")
 #   2. kill one core's pod (simulate a crash) -> StatefulSet recreates it ->
 #      it rejoins the raft on its own -> marker still present everywhere
 #      (the self-healing guarantee a single-node deploy never had)
@@ -36,21 +37,21 @@ marker="marker-$(kubectl -n "$ns" get statefulset "$seed" -o jsonpath='{.metadat
 cyq "$seed" "CREATE (:Marker {id:'$marker'});" >/dev/null
 echo "wrote marker node on $seed: $marker"
 
-for s in server-2 server-3; do
+for s in neo4j-server-2 neo4j-server-3; do
   wait_cyq "$s"
   n="$(count_marker "$s" "$marker")"
   [ "${n:-0}" -ge 1 ] || { echo "FAIL — marker did not replicate to $s" >&2; exit 1; }
 done
 echo "OK — marker replicated to all 3 cores (raft working)"
 
-echo "killing server-3's pod to simulate a crash..."
-kubectl -n "$ns" delete pod server-3-0 --wait=false
+echo "killing neo4j-server-3's pod to simulate a crash..."
+kubectl -n "$ns" delete pod neo4j-server-3-0 --wait=false
 echo "waiting for the StatefulSet to recreate it and for it to rejoin the raft..."
-kubectl -n "$ns" rollout status statefulset/server-3 --timeout=300s
-wait_cyq "server-3"
-n="$(count_marker "server-3" "$marker")"
-[ "${n:-0}" -ge 1 ] || { echo "FAIL — server-3 lost the marker after rejoining" >&2; exit 1; }
-echo "OK — server-3 self-healed after pod loss with no data loss"
+kubectl -n "$ns" rollout status statefulset/neo4j-server-3 --timeout=300s
+wait_cyq "neo4j-server-3"
+n="$(count_marker "neo4j-server-3" "$marker")"
+[ "${n:-0}" -ge 1 ] || { echo "FAIL — neo4j-server-3 lost the marker after rejoining" >&2; exit 1; }
+echo "OK — neo4j-server-3 self-healed after pod loss with no data loss"
 
 make -C "$SUB" down >/dev/null
 make -C "$SUB" up >/dev/null

@@ -1,5 +1,5 @@
 #!/usr/bin/env bats
-# Unit tests for the neo4j.declarative pure helpers. No cluster required.
+# Unit tests for the neo4j subproject's pure helpers. No cluster required.
 
 setup() {
   SUBP="$(cd "$BATS_TEST_DIRNAME/.." && pwd)"
@@ -8,15 +8,15 @@ setup() {
 }
 
 @test "defaults" {
-  [ "$(nd_ns)" = "neo4j-declarative" ]
-  [ "$(nd_cluster)" = "declarative-cluster" ]
+  [ "$(nd_ns)" = "neo4j-heimdall" ]
+  [ "$(nd_cluster)" = "neo4j-heimdall" ]
   [ "$(nd_password)" = "labpassword" ]
-  [ "$(nd_secret)" = "neo4j-declarative-auth" ]
-  [ "$(nd_seed)" = "server-1" ]
+  [ "$(nd_secret)" = "neo4j-heimdall-auth" ]
+  [ "$(nd_seed)" = "neo4j-server-1" ]
 }
 
 @test "3 servers, seed is the first" {
-  [ "$(nd_servers)" = "$(printf 'server-1\nserver-2\nserver-3')" ]
+  [ "$(nd_servers)" = "$(printf 'neo4j-server-1\nneo4j-server-2\nneo4j-server-3')" ]
 }
 
 @test "http listen is inside the elb loopback range" {

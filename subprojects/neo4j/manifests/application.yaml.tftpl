@@ -1,10 +1,10 @@
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
-  name: neo4j-declarative-${server}
+  name: heimdall-${server}
   namespace: ${argocd_namespace}
   labels:
-    app.kubernetes.io/part-of: neo4j-declarative
+    app.kubernetes.io/part-of: neo4j-heimdall
   # Required for `make down`/`destroy`'s `kubectl delete application` to
   # cascade-delete the rendered Helm resources instead of just removing
   # ArgoCD's own bookkeeping object.
@@ -19,8 +19,8 @@ spec:
       helm:
         releaseName: ${server}
         valueFiles:
-          - $values/subprojects/neo4j.declarative/values/base.yaml
-          - $values/subprojects/neo4j.declarative/values/lab.yaml
+          - $values/subprojects/neo4j/values/base.yaml
+          - $values/subprojects/neo4j/values/lab.yaml
         parameters:
           - name: neo4j.name
             value: ${cluster_name}

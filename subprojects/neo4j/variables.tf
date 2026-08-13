@@ -1,19 +1,19 @@
 variable "namespace" {
   type        = string
-  default     = "neo4j-declarative"
+  default     = "neo4j-heimdall"
   description = "Namespace for the 3-core Neo4j Enterprise raft."
 }
 
 variable "cluster_name" {
   type        = string
-  default     = "declarative-cluster"
+  default     = "neo4j-heimdall"
   description = "Shared neo4j.name tying the 3 releases' discovery together."
 }
 
 variable "chart_version" {
   type = string
-  # Pinned deliberately, mirroring neo4j.enterprise's pin and this repo's
-  # pin-everything convention (see cluster/floci.env's k3s pin).
+  # Pinned deliberately, matching this repo's pin-everything convention
+  # (see cluster/floci.env's k3s pin).
   default     = "2026.7.1"
   description = "neo4j/neo4j chart version."
 }
@@ -27,7 +27,7 @@ variable "neo4j_password" {
 
 variable "servers" {
   type        = list(string)
-  default     = ["server-1", "server-2", "server-3"]
+  default     = ["neo4j-server-1", "neo4j-server-2", "neo4j-server-3"]
   description = "One Helm release per raft core."
 }
 

@@ -1,28 +1,15 @@
-# subprojects/neo4j.declarative
+# subprojects/neo4j
 
-The same 3-core Neo4j Enterprise causal cluster as
-[`neo4j.enterprise`](../neo4j.enterprise), but GitOps-driven: **ArgoCD**
+A 3-core Neo4j Enterprise causal cluster, GitOps-driven: **ArgoCD**
 (bootstrapped by [`subprojects/gitops`](../gitops)) continuously reconciles
-the Helm release from an in-cluster git server, not Terraform and not a
-`helm upgrade --install` loop. Same chart (`neo4j/neo4j`), same values
-overlays, same namespace shape, same data-lifecycle guarantees — only *what
-applies the desired state* changes.
+the Helm release from an in-cluster git server — Terraform doesn't apply the
+release directly, and there's no `helm upgrade --install` loop.
 
 This is **lab-only groundwork** for eventually driving real dev/prod EKS
 deployments the same way — no dev/prod environments or `values/dev.yaml`
 /`values/prod.yaml` exist yet; that's a later phase.
 
-## Why this exists alongside neo4j.enterprise
-
-`neo4j.enterprise` proved the deployment shape (see its README). An earlier
-revision of this subproject proved that shape could be expressed in
-Terraform (`helm_release`) instead of a shell loop. This revision takes the
-next step: Terraform now only bootstraps *pre-conditions* (namespace,
-secret) and hands the actual Helm release off to ArgoCD, so it's reconciled
-continuously from git instead of applied on-demand by a human running
-`terraform apply`.
-
-## Who owns what now
+## Who owns what
 
 - **Terraform** (this subproject): `kubernetes_namespace` + `kubernetes_secret`
   (pre-conditions the pods need), and one ArgoCD `Application` object per
@@ -35,30 +22,29 @@ continuously from git instead of applied on-demand by a human running
   **multi-source** spec combining the vendor chart (`https://helm.neo4j.com/neo4j`)
   with this subproject's own `values/base.yaml` + `values/lab.yaml`, read
   from the in-cluster Gitea repo (`ref: values` source). `syncPolicy.automated.prune`
-  is on; `selfHeal` is deliberately left off until it's confirmed ArgoCD's
-  health check doesn't flag a StatefulSet "Degraded" during the 3-way raft
-  formation window (`minimumClusterSize: 3` means no single core reports
-  ready alone).
+  is on; `selfHeal` is deliberately left off (see "Confirmed in practice"
+  below for why it's likely safe to enable, and what to check first).
 - **You**: `make up`/`make down`/`make sync` in this subproject, and `git
   commit`/`git push gitops main` to actually change what's deployed (see
   "Day-2 workflow" below).
 
 ## What's still imperative, on purpose (`scripts/*.sh`)
 
-Unchanged from before — these are runtime *operations* against a live pod,
-not state declarations, regardless of who applies the Helm release:
+These are runtime *operations* against a live pod, not state declarations,
+regardless of who applies the Helm release:
 
 - `verify.sh` — kill a pod, assert the StatefulSet self-heals and no data
   was lost.
 - `backup.sh` / `recover.sh` — `neo4j-admin`/`cypher-shell` exec'd into a
-  pod, plus `kubectl cp` to/from the host. Same "first cut, not yet
-  exercised end-to-end" caveat as `neo4j.enterprise/scripts/recover.sh`.
+  pod, plus `kubectl cp` to/from the host. `recover.sh` is a **first cut**:
+  synthesized from Neo4j's documented restore procedures, checked against
+  current docs but not yet exercised end-to-end in this repo — run a real
+  drill before trusting it in an actual incident.
 - `forward.sh` — a long-running `kubectl port-forward` loop.
 
 These scripts call `make up`/`make down` as black boxes when they need to
 re-provision — both keep behaving the same from their point of view (3/3
-StatefulSets ready after `up`; workload gone/data kept after `down`), only
-the mechanism behind those targets changed.
+StatefulSets ready after `up`; workload gone/data kept after `down`).
 
 ## One-time bootstrap sequence
 
@@ -72,10 +58,10 @@ first restoring the k3s volume backup, if one was taken — see
 # 1. Cluster substrate (repo root)
 make cluster-up
 
-# 2. If a Neo4j workload from a PRIOR revision of this subproject is still
+# 2. If a Neo4j workload from a prior revision of this subproject is still
 #    running Terraform-applied helm_release resources directly, remove it
 #    first (data/backups PVCs survive):
-make -C subprojects/neo4j.declarative down
+make -C subprojects/neo4j down
 
 # 3. Bring up the GitOps controllers (Gitea + ArgoCD)
 make -C subprojects/gitops deps
@@ -88,11 +74,11 @@ make -C subprojects/elbv2 apply
 make -C subprojects/gitops bootstrap-repo
 
 # 6. Apply the ArgoCD Application objects and wait for sync + raft formation
-make -C subprojects/neo4j.declarative up
+make -C subprojects/neo4j up
 
 # 7. Confirm
-make -C subprojects/neo4j.declarative status   # 3/3 Applications Synced, 3/3 StatefulSets Ready
-make -C subprojects/neo4j.declarative verify    # full marker-replication + self-heal + ALB check
+make -C subprojects/neo4j status   # 3/3 Applications Synced, 3/3 StatefulSets Ready
+make -C subprojects/neo4j verify    # full marker-replication + self-heal + ALB check
 ```
 
 Step 6 works because the chart/values/release-name are byte-identical to
@@ -103,7 +89,7 @@ plain `down && up` always has.
 ## Day-2 workflow (after bootstrap)
 
 1. Edit `values/lab.yaml` (or `values/base.yaml`) in your normal working copy.
-2. `git add subprojects/neo4j.declarative/values/lab.yaml && git commit -m "..."`.
+2. `git add subprojects/neo4j/values/lab.yaml && git commit -m "..."`.
 3. `git push gitops main`.
 4. Either wait for ArgoCD's default poll interval to pick it up (`prune` is
    on), or force it now: `make sync` (wraps `kubectl annotate application ...
@@ -119,7 +105,7 @@ points at the right repo/paths."
 ```bash
 make deps     # install terraform if missing
 make up       # apply the Application objects, wait for ArgoCD sync + raft formation
-make expose   # add the HTTP browser (server-1) to the ALB
+make expose   # add the HTTP browser (neo4j-server-1) to the ALB
 make forward  # port-forward 7474 (browser) + 7687 (bolt) to the seed core
 make status   # pods/services/statefulsets/PVCs + ArgoCD Application sync status + terraform state
 make verify   # write+replicate a marker, kill one core (self-heal), down/up, check ALB
@@ -129,35 +115,60 @@ make destroy  # terraform destroy (everything) — deletes the namespace + all d
 ```
 
 Default auth is `neo4j / labpassword` (`kubernetes_secret.neo4j_auth` in
-`namespace.tf`). HTTP browser: http://127.0.0.1:8083/browser/ (a different
-ALB port than `neo4j.enterprise`'s 8082, so both can run side by side).
+`namespace.tf`). HTTP browser: `http://127.0.0.1:8083/browser/`.
 
-`make status` intentionally no longer runs `helm list` — ArgoCD renders the
+`make status` intentionally doesn't run `helm list` — ArgoCD renders the
 chart via `helm template` and applies plain manifests, it does not `helm
 install`/`upgrade`, so releases never appear in `helm list` once ArgoCD owns
 them. `kubectl -n argocd get application` is the source of truth now.
 
-## Open risks not yet empirically confirmed
+## Resource sizing
 
-- Whether ArgoCD's health check ever reports a per-server `Application` as
-  `Degraded` (not just `Progressing`) during the multi-minute window before
-  all 3 raft members exist — `make up` never asks ArgoCD for "Healthy" as a
-  precondition (it gates on `Synced` + the existing `kubectl rollout status`
-  loop instead), so this mostly matters for whether `selfHeal` is ever safe
-  to turn on.
+This host's Colima VM is capped at **2 CPU / 2GiB** total, shared with k3s
+itself and everything else Floci runs. 3 Enterprise cores is a lot to ask of
+that. `values/lab.yaml` sizes each core down to a 512Mi heap / 256Mi
+pagecache / 2Gi memory limit specifically to fit — this proves the cluster
+forms, replicates, and self-heals; it is not a performance test. If pods sit
+`Pending` or get `OOMKilled`, bump Colima's memory first (disruptive — stops
+every container Floci runs):
+
+```bash
+colima stop && colima start --cpu 4 --memory 8
+```
+
+## Licensing
+
+Runs with `neo4j.acceptLicenseAgreement: eval` (see `values/lab.yaml`) — no
+real Enterprise license key, evaluation/lab use only. Before pointing this
+at anything beyond this lab, get a real commercial key and switch to
+`acceptLicenseAgreement: "yes"` with the key mounted via the chart's
+`licenses` volume — never commit it.
+
+## Data lifecycle — two different guarantees
+
+- **Pod/node loss (minority of cores):** self-heals automatically. Raft
+  re-elects, the StatefulSet reschedules the pod, it rejoins the cluster on
+  its own — no data loss, no manual step. `make verify` kills `neo4j-server-3`'s
+  pod and asserts this.
+- **Total loss (quorum gone, or `make destroy`):** raft *cannot* self-heal
+  from this — Neo4j's own docs are direct: "you must create a new cluster
+  and restore the databases." That's what `make backup` / `make recover`
+  are for. `make down` keeps every core's `data`/`backups` PVC, so a routine
+  `down && up` never needs this path.
+
+## Confirmed in practice
+
+Empirically verified against a live Floci lab (not just designed):
+
+- ArgoCD's health check tracks `Progressing` (not `Degraded`) throughout the
+  multi-minute window before all 3 raft members exist and `minimumClusterSize: 3`
+  is satisfied — `selfHeal` is still left off out of caution, but nothing
+  observed so far argues against enabling it.
 - `repo-server`'s in-cluster reachability to Gitea, and its egress to
-  `https://helm.neo4j.com` from inside the k3s pod network — both new as of
-  this revision (previously the Terraform/Helm provider fetched from the
-  laptop).
-
-## Migrating a live `neo4j.enterprise` deployment into this instead
-
-Don't run `make up` against a namespace that already has releases installed
-by the `helm` CLI — ArgoCD will try to adopt/re-render and may collide with
-resources it doesn't already own. Run `make -C ../neo4j.enterprise destroy`
-first.
-
-## Resource sizing, licensing, data-lifecycle guarantees
-
-All identical to `neo4j.enterprise` — see that subproject's README, which
-this one doesn't duplicate.
+  `https://helm.neo4j.com` from inside the k3s pod network, both work with
+  no extra networking configuration.
+- A full `down` → `up` cycle preserves data correctly (this required a real
+  fix: `down` must remove the `Application` objects from Terraform *state*,
+  not just the cluster, via `terraform destroy -target` — `null_resource`
+  has no drift detection, so a plain `kubectl delete` left Terraform
+  thinking they still existed, and a subsequent `up` did nothing).

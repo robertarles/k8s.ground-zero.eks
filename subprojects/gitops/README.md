@@ -1,6 +1,6 @@
 # subprojects/gitops
 
-Bootstraps the two controllers `subprojects/neo4j.declarative` needs to become
+Bootstraps the two controllers `subprojects/neo4j` needs to become
 GitOps-driven: **Gitea** (an in-cluster git server) and **ArgoCD** (the
 controller that continuously reconciles application state from it). Neither
 is useful alone in this lab, so they're bootstrapped together rather than as
@@ -20,9 +20,8 @@ HTTP (through the `elbv2` ALB, port 8084) rather than mounted in — see
 
 ## Why Gitea, not a hand-rolled git server
 
-Same reasoning as `neo4j.enterprise`'s README ("Why Helm, unlike the other
-subprojects"): prefer an official, vendor-maintained chart over re-deriving
-auth and repo lifecycle handling that a real product already solved.
+Prefer an official, vendor-maintained chart over re-deriving auth and repo
+lifecycle handling that a real product already solved.
 
 ## Use
 
@@ -36,7 +35,7 @@ make status           # gitea/argocd pods + services + ArgoCD Application sync s
 ```
 
 `make bootstrap-repo` prints the in-cluster Gitea URL to use as
-`subprojects/neo4j.declarative`'s `gitops_repo_url` Terraform variable — see
+`subprojects/neo4j`'s `gitops_repo_url` Terraform variable — see
 that subproject's README for the rest of the one-time bootstrap sequence
 (it's recorded there since that's the config ArgoCD ends up reconciling).
 
