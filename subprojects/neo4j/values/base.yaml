@@ -7,7 +7,7 @@ neo4j:
   edition: enterprise
   passwordFromSecret: neo4j-heimdall-auth
   # 3 cores required before the cluster reports ready (raft quorum).
-  minimumClusterSize: 5
+  minimumClusterSize: 3
 
 # The chart's _helpers.tpl validates passwordFromSecret with a Helm `lookup`
 # call against the live cluster — which ArgoCD's repo-server does not
