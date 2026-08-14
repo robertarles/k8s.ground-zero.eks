@@ -27,7 +27,7 @@ variable "neo4j_password" {
 
 variable "servers" {
   type        = list(string)
-  default     = ["neo4j-server-1", "neo4j-server-2", "neo4j-server-3", "neo4j-testserver-4"]
+  default     = ["neo4j-server-1", "neo4j-server-2", "neo4j-server-3"]
   description = "One Helm release per raft core."
 }
 
