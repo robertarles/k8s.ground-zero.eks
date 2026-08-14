@@ -25,12 +25,6 @@ variable "neo4j_password" {
   description = "Lab-only password baked into the NEO4J_AUTH secret."
 }
 
-variable "servers" {
-  type        = list(string)
-  default     = ["neo4j-server-1", "neo4j-server-2", "neo4j-server-3"]
-  description = "One Helm release per raft core."
-}
-
 variable "argocd_namespace" {
   type        = string
   default     = "argocd"

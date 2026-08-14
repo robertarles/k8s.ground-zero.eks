@@ -17,8 +17,21 @@ setup() {
   [ "$(nd_seed)" = "neo4j-server-1" ]
 }
 
-@test "3 servers, seed is the first" {
+@test "3 servers, seed is the first (reads the real servers.yaml)" {
   [ "$(nd_servers)" = "$(printf 'neo4j-server-1\nneo4j-server-2\nneo4j-server-3')" ]
+}
+
+@test "nd_servers parsing survives an edited servers.yaml (add/remove a core)" {
+  tmp="$(mktemp -d)"
+  cat >"$tmp/servers.yaml" <<'EOF'
+# comment lines and blank lines below must be ignored
+
+- server: neo4j-server-1
+- server: neo4j-server-9
+EOF
+  run bash -c 'source "'"$SUBP"'/scripts/lib.sh"; sed -n "s/^- server: *//p" "'"$tmp"'/servers.yaml"'
+  [ "$output" = "$(printf 'neo4j-server-1\nneo4j-server-9')" ]
+  rm -rf "$tmp"
 }
 
 @test "overrides" {

@@ -1,0 +1,60 @@
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: heimdall-neo4j
+  namespace: ${argocd_namespace}
+  labels:
+    app.kubernetes.io/part-of: neo4j-heimdall
+spec:
+  goTemplate: true
+  goTemplateOptions: ["missingkey=error"]
+  generators:
+    # Watches servers.yaml in the gitops repo -- a top-level YAML list, one
+    # generated Application per list entry. Adding/removing a core is a pure
+    # git commit+push to that file; no Terraform/kubectl involvement.
+    - git:
+        repoURL: ${gitops_repo_url}
+        revision: ${gitops_repo_revision}
+        requeueAfterSeconds: 30
+        files:
+          - path: "subprojects/neo4j/servers.yaml"
+  template:
+    metadata:
+      name: "heimdall-{{.server}}"
+      namespace: ${argocd_namespace}
+      labels:
+        app.kubernetes.io/part-of: neo4j-heimdall
+      # Required for `make down`/`destroy`'s `kubectl delete applicationset`
+      # to cascade-delete the rendered Helm resources instead of just
+      # removing ArgoCD's own bookkeeping objects.
+      finalizers:
+        - resources-finalizer.argocd.argoproj.io
+    spec:
+      project: default
+      sources:
+        - repoURL: https://helm.neo4j.com/neo4j
+          chart: neo4j
+          targetRevision: ${chart_version}
+          helm:
+            releaseName: "{{.server}}"
+            valueFiles:
+              - $values/subprojects/neo4j/values/base.yaml
+              - $values/subprojects/neo4j/values/lab.yaml
+            parameters:
+              - name: neo4j.name
+                value: ${cluster_name}
+        - repoURL: ${gitops_repo_url}
+          targetRevision: ${gitops_repo_revision}
+          ref: values
+      destination:
+        server: https://kubernetes.default.svc
+        namespace: ${namespace}
+      syncPolicy:
+        automated:
+          prune: true
+          # selfHeal deliberately omitted: unverified whether ArgoCD's health
+          # check ever flags a StatefulSet "Degraded" (vs. just "Progressing")
+          # during the raft formation window covered by
+          # minimumClusterSize -- enable only after confirming that's clean.
+        syncOptions:
+          - CreateNamespace=false

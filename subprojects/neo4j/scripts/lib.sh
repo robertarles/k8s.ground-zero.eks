@@ -18,6 +18,9 @@ nd_cluster()       { printf '%s' "${ND_CLUSTER_NAME:-neo4j-heimdall}"; }
 nd_password()      { printf '%s' "${NEO4J_PASSWORD:-labpassword}"; }
 nd_secret()        { printf '%s' "neo4j-heimdall-auth"; }
 nd_chart_version() { printf '%s' "${ND_CHART_VERSION:-2026.7.1}"; }
-# The 3 raft cores, one ArgoCD-reconciled Helm release each.
-nd_servers() { printf 'neo4j-server-1\nneo4j-server-2\nneo4j-server-3'; }
-nd_seed()    { printf '%s' "neo4j-server-1"; }
+# Raft topology, one ArgoCD-reconciled Helm release per entry -- read from
+# servers.yaml (the git-watched source of truth for ArgoCD's ApplicationSet,
+# see manifests/applicationset.yaml.tftpl), not hardcoded here, so these
+# scripts stay correct as servers.yaml is edited.
+nd_servers() { sed -n 's/^- server: *//p' "$_ND_LIB_DIR/../servers.yaml"; }
+nd_seed()    { nd_servers | head -1; }

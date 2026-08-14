@@ -1,0 +1,12 @@
+# Neo4j raft topology, watched by ArgoCD's ApplicationSet (see
+# manifests/applicationset.yaml.tftpl) via a git "files" generator. Add or
+# remove a core by editing this list and pushing to git -- no kubeconfig, no
+# Terraform apply, no kubectl access required. Each entry becomes one ArgoCD
+# Application (one Helm release) named heimdall-<server>.
+#
+# Format constraint: keep this exact "- server: <name>" shape, one per line.
+# scripts/lib.sh's nd_servers() parses it with a plain `sed` pattern, not a
+# full YAML parser -- no inline comments or alternate key ordering per entry.
+- server: neo4j-server-1
+- server: neo4j-server-2
+- server: neo4j-server-3

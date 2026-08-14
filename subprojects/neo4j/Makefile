@@ -4,7 +4,10 @@ SHELL := /usr/bin/env bash
 ROOT := $(abspath $(CURDIR)/../..)
 export KUBECONFIG := $(ROOT)/.kube/config
 TF := terraform -chdir=$(CURDIR)
-SERVERS := neo4j-server-1 neo4j-server-2 neo4j-server-3
+# Raft topology -- read from servers.yaml (git-watched by ArgoCD's
+# ApplicationSet), not hardcoded here. Add/remove a core by editing that
+# file, not this Makefile.
+SERVERS := $(shell sed -n 's/^- server: *//p' $(CURDIR)/servers.yaml)
 
 .PHONY: help deps init up down destroy expose open verify status forward backup recover sync test clean
 
@@ -19,28 +22,34 @@ init: ## terraform init (idempotent; run automatically by 'up')
 	@scripts/lab/preflight.sh
 	@$(TF) init -input=false
 
-up: init ## Apply the ArgoCD Application objects (idempotent), wait for ArgoCD sync + raft formation
+up: init ## Apply the ArgoCD ApplicationSet (idempotent), wait for ArgoCD to generate+sync Applications and raft formation
 	@$(TF) apply -auto-approve
-	@echo "waiting for ArgoCD to sync all 3 Applications..."
+	@echo "waiting for the ApplicationSet to generate Applications for: $(SERVERS)"
+	@for s in $(SERVERS); do \
+		for i in $$(seq 1 30); do kubectl -n argocd get application heimdall-$$s >/dev/null 2>&1 && break; sleep 2; done; \
+		kubectl -n argocd get application heimdall-$$s >/dev/null 2>&1 || { echo "heimdall-$$s never appeared -- check 'kubectl -n argocd get applicationset heimdall-neo4j -o yaml'" >&2; exit 1; }; \
+	done
+	@echo "waiting for ArgoCD to sync all Applications..."
 	@for s in $(SERVERS); do \
 		kubectl -n argocd wait --for=jsonpath='{.status.sync.status}'=Synced application/heimdall-$$s --timeout=120s; \
 	done
-	@echo "waiting for all 3 cores to become Ready (raft formation)..."
+	@echo "waiting for all cores to become Ready (raft formation)..."
 	@for s in $(SERVERS); do \
 		kubectl -n neo4j-heimdall rollout status statefulset/$$s --timeout=600s; \
 	done
-	@echo "neo4j-heimdall cluster up (3/3 cores), ArgoCD-reconciled."
+	@echo "neo4j-heimdall cluster up ($(words $(SERVERS))/$(words $(SERVERS)) cores), ArgoCD-reconciled."
 	@echo "expose the HTTP browser via the ALB: 'make expose'  (Bolt: 'make forward')"
 
 down: ## Remove the workload via ArgoCD cascade-delete but KEEP data/backups PVCs
-	@$(TF) destroy -auto-approve -target='null_resource.argocd_app_apply'
+	@$(TF) destroy -auto-approve -target='null_resource.argocd_applicationset_apply'
 	@$(MAKE) --no-print-directory expose || true
 
 destroy: ## Delete everything Terraform manages, including the namespace and its data (irreversible)
 	@$(TF) destroy -auto-approve
 
-status: ## Show all 3 cores' pods/svc/statefulset/PVCs, ArgoCD Application sync status, and terraform state
+status: ## Show all cores' pods/svc/statefulset/PVCs, ArgoCD ApplicationSet+Application status, and terraform state
 	@kubectl -n neo4j-heimdall get pods,svc,statefulset,pvc -o wide 2>/dev/null || true
+	@echo; kubectl -n argocd get applicationset heimdall-neo4j 2>/dev/null || true
 	@echo; kubectl -n argocd get application -l app.kubernetes.io/part-of=neo4j-heimdall -o wide 2>/dev/null || true
 	@echo; $(TF) state list 2>/dev/null || true
 
@@ -48,9 +57,9 @@ status: ## Show all 3 cores' pods/svc/statefulset/PVCs, ArgoCD Application sync 
 # Everything from here down is Floci-lab operational tooling (scripts/lab/):
 # ALB exposure (no real Ingress/ALB controller in Floci), laptop-driven
 # backup/recover, and the self-heal test harness. None of this travels with
-# the reusable neo4j content (values/*.yaml, chart reference, Application
-# template) into a real dev/prod deployment — see k8s.ground-zero.eks-6btr
-# and k8s.ground-zero.eks-2f2l.
+# the reusable neo4j content (values/*.yaml, chart reference, servers.yaml
+# topology, ApplicationSet template) into a real dev/prod deployment — see
+# k8s.ground-zero.eks-6btr and k8s.ground-zero.eks-2f2l.
 
 expose: ## [lab-only] (Re)reconcile the ELBv2 so the neo4j HTTP browser (neo4j-server-1) is on the ALB
 	@$(MAKE) --no-print-directory -C ../elbv2 apply
