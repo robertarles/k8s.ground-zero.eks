@@ -10,3 +10,5 @@
 - server: neo4j-server-1
 - server: neo4j-server-2
 - server: neo4j-server-3
+- server: neo4j-temp-01
+- server: neo4j-temp-02
