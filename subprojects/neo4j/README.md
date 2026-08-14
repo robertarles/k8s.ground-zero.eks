@@ -9,24 +9,55 @@ This is **lab-only groundwork** for eventually driving real dev/prod EKS
 deployments the same way — no dev/prod environments or `values/dev.yaml`
 /`values/prod.yaml` exist yet; that's a later phase.
 
+## Layers: Substrate → Bootstrap → Day-2
+
+Three layers, each with a different owner, privilege level, and change
+frequency — named after vocabulary this repo already uses informally (the
+root README's "substrate," this doc's own "bootstrap sequence" and "Day-2
+workflow" section headers), now made explicit as the design boundary:
+
+| Layer | What | Owned/touched by | Tool | Frequency |
+|---|---|---|---|---|
+| **Substrate** | The Kubernetes cluster itself — nodes, control plane | Kube-admin / platform / cloud team | `cluster/` (this lab's own Terraform state, separate from this subproject) | Rare — cluster lifecycle only (`make cluster-up`/`cluster-recreate`) |
+| **Bootstrap** | The namespace, the auth secret, and the ArgoCD `ApplicationSet` object itself — the "docking point" Day-2 changes flow into | Platform/GitOps team (in this lab: whoever runs `make up` here) | This subproject's own Terraform (`neo4j.tf`/`namespace.tf`/`providers.tf`), plus `subprojects/gitops` bootstrapping ArgoCD+Gitea themselves | Rare — once per environment, re-run only after a full teardown |
+| **Day-2** | Raft topology (`servers.yaml`) and Helm config (`values/*.yaml`) | Anyone with `git push` access — no kube-admin privilege needed | Git + ArgoCD only | Routine — this is where ongoing work happens |
+
+**Where Terraform lands**: entirely in Bootstrap, and only Bootstrap. Before
+the ApplicationSet migration, Terraform's `for_each` over a hardcoded server
+list *also* reached into Day-2 territory (one `Application` object per
+core) — that mismatch is exactly why editing that list and `git push`ing it
+once did nothing (ArgoCD was never watching it). Terraform now creates
+exactly one `ApplicationSet` and stops; every core it generates from
+`servers.yaml` from then on is pure Day-2. Terraform was never, and still
+isn't, part of Substrate — `cluster/` is a wholly separate Terraform state.
+
+In a real (non-lab) deployment, Bootstrap is largely **not this repo's
+job** — see the external-ArgoCD prerequisite issue (k8s.ground-zero.eks-2f2l):
+a real platform team already runs Bootstrap-equivalent tooling of its own.
+
 ## Who owns what
 
-- **Terraform** (this subproject): `kubernetes_namespace` + `kubernetes_secret`
-  (pre-conditions the pods need), and one ArgoCD `Application` object per
-  raft core (`neo4j.tf`) — applied via `null_resource` + `local-exec kubectl
-  apply`, not the Kubernetes provider's `kubernetes_manifest` resource
-  (which would need the `Application` CRD's schema at **plan time**, a
-  cross-subproject sequencing hazard since `gitops` is a separate Terraform
-  state with no native dependency link to this one).
-- **ArgoCD** (`subprojects/gitops`): reconciles each `Application` — a
-  **multi-source** spec combining the vendor chart (`https://helm.neo4j.com/neo4j`)
-  with this subproject's own `values/base.yaml` + `values/lab.yaml`, read
-  from the in-cluster Gitea repo (`ref: values` source). `syncPolicy.automated.prune`
+- **Terraform** (this subproject, the **Bootstrap** layer): `kubernetes_namespace`
+  + `kubernetes_secret` (pre-conditions the pods need), and the one ArgoCD
+  `ApplicationSet` object (`neo4j.tf`) — applied via `null_resource` +
+  `local-exec kubectl apply`, not the Kubernetes provider's
+  `kubernetes_manifest` resource (which would need the `ApplicationSet`
+  CRD's schema at **plan time**, a cross-subproject sequencing hazard since
+  `gitops` is a separate Terraform state with no native dependency link to
+  this one).
+- **ArgoCD** (`subprojects/gitops`, bridging **Bootstrap** to **Day-2**): its
+  ApplicationSet controller watches `servers.yaml` (a git `files` generator)
+  and generates one `Application` per entry — each a **multi-source** spec
+  combining the vendor chart (`https://helm.neo4j.com/neo4j`) with this
+  subproject's own `values/base.yaml` + `values/lab.yaml`, read from the
+  in-cluster Gitea repo (`ref: values` source). `syncPolicy.automated.prune`
   is on; `selfHeal` is deliberately left off (see "Confirmed in practice"
   below for why it's likely safe to enable, and what to check first).
-- **You**: `make up`/`make down`/`make sync` in this subproject, and `git
-  commit`/`git push gitops main` to actually change what's deployed (see
-  "Day-2 workflow" below).
+- **You** (the **Day-2** layer): edit `servers.yaml` (topology) or
+  `values/*.yaml` (config), `git commit`/`git push gitops main` to actually
+  change what's deployed — no `make up`/kubeconfig/Terraform needed for
+  either (see "Day-2 workflow" below). `make up`/`make down`/`make sync` in
+  this subproject are Bootstrap-layer operations.
 
 ## What's still imperative, on purpose (`scripts/lab/*.sh`)
 
@@ -48,31 +79,36 @@ StatefulSets ready after `up`; workload gone/data kept after `down`).
 
 ## Portability: what travels, what doesn't
 
+Mapped onto the "Layers" section above: **Day-2 content is the reusable
+payload; Bootstrap and Substrate are not.**
+
 This subproject's reusable payload — the content a real dev/prod gitops repo
 would adopt, per an already-running ArgoCD pointed at it — is `values/*.yaml`
-(+ future per-environment overlays), the chart reference/version, and
-`manifests/application.yaml.tftpl` as a reference for the Application shape
-an external ArgoCD needs (see the open issue on replacing this per-core
-Terraform template with an ApplicationSet, and the issue documenting the
-external-ArgoCD prerequisite contract).
+(+ future per-environment overlays), `servers.yaml`, the chart
+reference/version, and `manifests/applicationset.yaml.tftpl` as a reference
+for the shape an external ArgoCD's own ApplicationSet/Application needs
+(see the open issue documenting the external-ArgoCD prerequisite contract,
+k8s.ground-zero.eks-2f2l).
 
-Everything else here — `neo4j.tf`/`namespace.tf`/`providers.tf` (this lab's
-own Terraform-applies-directly-to-the-cluster bootstrap, standing in for a
-platform team that doesn't exist in this lab) and everything under
-`scripts/lab/` (ALB exposure via `subprojects/elbv2`, laptop-driven
-backup/recover, the self-heal test harness) — is Floci-lab operational
-tooling. None of it is meant to be copied into a real deployment: a real
-platform already has its own namespace/secret/Application provisioning, a
-real ALB/Ingress controller, and its own backup/recovery strategy (see the
-prod backup/recovery runbook issue — that's real-deployment backup, and it's
+Everything else here is Bootstrap or Substrate, and none of it is meant to
+be copied into a real deployment: `neo4j.tf`/`namespace.tf`/`providers.tf`
+(this lab's own Terraform-applies-directly-to-the-cluster Bootstrap,
+standing in for a platform team that doesn't exist in this lab) and
+everything under `scripts/lab/` (ALB exposure via `subprojects/elbv2`,
+laptop-driven backup/recover, the self-heal test harness) are Floci-lab
+operational tooling. A real platform already has its own
+namespace/secret/ApplicationSet provisioning (Bootstrap), a real
+ALB/Ingress controller, and its own backup/recovery strategy (see the prod
+backup/recovery runbook issue — that's real-deployment backup, and it's
 explicitly a different, real design, not a portable version of `backup.sh`).
 
 `scripts/lib.sh` (top-level, outside `scripts/lab/`) is a middle case: its
-helpers (`nd_ns`, `nd_servers`, `nd_chart_version`, etc.) mirror
-`variables.tf`'s defaults with no Floci-specific literals. They're not part
-of the portable payload either — a real deployment defines its own
-equivalents — but they're kept separate from `scripts/lab/`'s Floci-only
-additions (`nd_http_listen`, `nd_backup_dir`, layered on top in
+helpers (`nd_ns`, `nd_chart_version`, etc.) mirror `variables.tf`'s
+defaults with no Floci-specific literals, and `nd_servers()` reads
+`servers.yaml` directly (Day-2 content). None of `scripts/lib.sh` itself is
+part of the portable payload — a real deployment defines its own
+equivalent tooling — but it's kept separate from `scripts/lab/`'s
+Floci-only additions (`nd_http_listen`, `nd_backup_dir`, layered on top in
 `scripts/lab/lib.sh`) so the boundary is visible at a glance.
 
 ## One-time bootstrap sequence
@@ -102,7 +138,9 @@ make -C subprojects/elbv2 apply
 # 5. One-time: push this monorepo into Gitea (idempotent to re-run)
 make -C subprojects/gitops bootstrap-repo
 
-# 6. Apply the ArgoCD Application objects and wait for sync + raft formation
+# 6. Apply the ArgoCD ApplicationSet (Bootstrap) and wait for it to generate
+#    + sync Applications and for raft formation (Day-2, driven from
+#    servers.yaml — see "Layers" above)
 make -C subprojects/neo4j up
 
 # 7. Confirm
@@ -117,6 +155,8 @@ plain `down && up` always has.
 
 ## Day-2 workflow (after bootstrap)
 
+**Config change** (tune an existing core — memory, storage, license mode):
+
 1. Edit `values/lab.yaml` (or `values/base.yaml`) in your normal working copy.
 2. `git add subprojects/neo4j/values/lab.yaml && git commit -m "..."`.
 3. `git push gitops main`.
@@ -125,15 +165,26 @@ plain `down && up` always has.
    argocd.argoproj.io/refresh=hard`).
 5. `make status` to watch convergence.
 
-No `terraform apply` is involved in this loop — that's the point of the
-handoff; Terraform's job stopped at "the `Application` object exists and
-points at the right repo/paths."
+**Topology change** (add/remove a core):
+
+1. Edit `servers.yaml` — add or remove a `- server: <name>` entry.
+2. `git add subprojects/neo4j/servers.yaml && git commit -m "..."`.
+3. `git push gitops main`.
+4. The ApplicationSet's git generator picks it up on its own (polls every
+   30s in this lab — `requeueAfterSeconds` in `manifests/applicationset.yaml.tftpl`)
+   and creates/deletes the corresponding `Application`.
+5. `make status` to watch convergence.
+
+No `terraform apply` is involved in either loop — that's the point of the
+handoff; Terraform's (Bootstrap-layer) job stopped at "the `ApplicationSet`
+object exists and points at the right repo/paths." Neither loop needs
+kubeconfig or kubectl access either — see "Layers" above.
 
 ## Use
 
 ```bash
 make deps     # install terraform if missing
-make up       # apply the Application objects, wait for ArgoCD sync + raft formation
+make up       # apply the ApplicationSet, wait for ArgoCD to generate+sync Applications and raft formation
 make status   # pods/services/statefulsets/PVCs + ArgoCD Application sync status + terraform state
 make sync     # force ArgoCD to re-check git now instead of waiting for its poll interval
 make down     # cascade-delete via ArgoCD — KEEP data+backups PVCs
@@ -182,8 +233,8 @@ at anything beyond this lab, get a real commercial key and switch to
 
 - **Pod/node loss (minority of cores):** self-heals automatically. Raft
   re-elects, the StatefulSet reschedules the pod, it rejoins the cluster on
-  its own — no data loss, no manual step. `make verify` kills `neo4j-server-3`'s
-  pod and asserts this.
+  its own — no data loss, no manual step. `make verify` kills one core's
+  pod (whichever `servers.yaml` currently lists last) and asserts this.
 - **Total loss (quorum gone, or `make destroy`):** raft *cannot* self-heal
   from this — Neo4j's own docs are direct: "you must create a new cluster
   and restore the databases." That's what `make backup` / `make recover`
@@ -202,7 +253,19 @@ Empirically verified against a live Floci lab (not just designed):
   `https://helm.neo4j.com` from inside the k3s pod network, both work with
   no extra networking configuration.
 - A full `down` → `up` cycle preserves data correctly (this required a real
-  fix: `down` must remove the `Application` objects from Terraform *state*,
-  not just the cluster, via `terraform destroy -target` — `null_resource`
-  has no drift detection, so a plain `kubectl delete` left Terraform
-  thinking they still existed, and a subsequent `up` did nothing).
+  fix: `down` must remove the `Application`/`ApplicationSet` object from
+  Terraform *state*, not just the cluster, via `terraform destroy -target`
+  — `null_resource` has no drift detection, so a plain `kubectl delete`
+  left Terraform thinking it still existed, and a subsequent `up` did
+  nothing).
+- The ApplicationSet controller generates its child `Application` objects
+  **asynchronously** after the `ApplicationSet` itself is applied — a
+  `kubectl wait` issued immediately against a not-yet-existing `Application`
+  errors instead of waiting. `make up` accounts for this with a
+  poll-for-existence loop before the sync-status wait.
+- Migrating from Terraform's per-core `for_each` to a single ApplicationSet
+  is itself a safe, zero-data-loss `down`/`up` cycle (same PVC-retention
+  guarantee as any other `down`/`up`) — verified live: tore down the old
+  per-core `Application`s, pushed the new ApplicationSet-based code to
+  Gitea, brought it back up, and confirmed pre-existing data and all raft
+  members survived intact.
