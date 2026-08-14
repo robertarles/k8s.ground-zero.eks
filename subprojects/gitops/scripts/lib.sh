@@ -13,6 +13,7 @@ gitops_git_ns()         { printf '%s' "${GITOPS_GIT_NS:-git-server}"; }
 gitops_gitea_user()     { printf '%s' "${GITOPS_GITEA_USER:-gitops}"; }
 gitops_gitea_password() { printf '%s' "${GITOPS_GITEA_PASSWORD:-labpassword}"; }
 gitops_gitea_http_listen() { printf '%s' "${GITOPS_GITEA_HTTP_LISTEN:-8084}"; }
+gitops_argocd_http_listen() { printf '%s' "${GITOPS_ARGOCD_HTTP_LISTEN:-8086}"; }
 # The repo Gitea mirrors — this monorepo, pushed whole (see bootstrap-repo.sh).
 gitops_repo_name()      { printf '%s' "${GITOPS_REPO_NAME:-k8s.ground-zero.eks}"; }
 gitops_gitea_remote_name() { printf '%s' "gitops"; }

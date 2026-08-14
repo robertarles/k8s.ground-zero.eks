@@ -28,11 +28,22 @@ lifecycle handling that a real product already solved.
 ```bash
 make deps            # install terraform + helm if missing
 make up               # install Gitea + ArgoCD, wait for both rollouts
-make -C ../elbv2 apply   # expose Gitea's HTTP interface at 127.0.0.1:8084
+make expose           # (Re)reconcile the ELBv2 so Gitea + the ArgoCD UI are on the ALB
 make bootstrap-repo   # push this monorepo into Gitea (one-time; idempotent to re-run)
-make forward          # port-forward the ArgoCD UI to localhost:8085, prints the admin password
+make open             # open the ArgoCD UI (persistent, via the ALB) in the default browser
+make forward          # port-forward the ArgoCD UI to localhost:8085 (foreground), prints the admin password
 make status           # gitea/argocd pods + services + ArgoCD Application sync status
 ```
+
+Two ways to reach the ArgoCD UI, same `admin` login either way (password in
+`argocd-initial-admin-secret`, printed by both `open` and `forward`):
+
+- `make open` — persistent, via the ALB at `127.0.0.1:8086` (needs `make
+  expose` to have run at least once). Leave it bookmarked; it stays up as
+  long as the cluster does, no foreground process to babysit.
+- `make forward` — a `kubectl port-forward` loop to `127.0.0.1:8085`,
+  foreground-only, no dependency on `elbv2`. Useful if the ALB itself is
+  what you're debugging.
 
 `make bootstrap-repo` prints the in-cluster Gitea URL to use as
 `subprojects/neo4j`'s `gitops_repo_url` Terraform variable — see

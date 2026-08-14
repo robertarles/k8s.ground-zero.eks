@@ -6,7 +6,7 @@ export KUBECONFIG := $(ROOT)/.kube/config
 TF := terraform -chdir=$(CURDIR)
 SERVERS := neo4j-server-1 neo4j-server-2 neo4j-server-3
 
-.PHONY: help deps init up down destroy expose verify status forward backup recover sync test clean
+.PHONY: help deps init up down destroy expose open verify status forward backup recover sync test clean
 
 help: ## Show this help
 	@grep -hE '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) \
@@ -41,6 +41,9 @@ destroy: ## Delete everything Terraform manages, including the namespace and its
 
 expose: ## (Re)reconcile the ELBv2 so the neo4j HTTP browser (neo4j-server-1) is on the ALB
 	@$(MAKE) --no-print-directory -C ../elbv2 apply
+
+open: ## Open the neo4j browser (ALB) in the default browser; prints prereqs if unreachable
+	@scripts/open.sh
 
 verify: ## up -> replicate -> kill-one-core self-heal -> down/up -> assert no data loss
 	@scripts/verify.sh
