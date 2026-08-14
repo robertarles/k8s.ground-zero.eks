@@ -16,7 +16,7 @@ deps: ## Install dev dependencies (terraform) via Homebrew
 	@command -v terraform >/dev/null || brew install terraform
 
 init: ## terraform init (idempotent; run automatically by 'up')
-	@scripts/preflight.sh
+	@scripts/lab/preflight.sh
 	@$(TF) init -input=false
 
 up: init ## Apply the ArgoCD Application objects (idempotent), wait for ArgoCD sync + raft formation
@@ -39,28 +39,36 @@ down: ## Remove the workload via ArgoCD cascade-delete but KEEP data/backups PVC
 destroy: ## Delete everything Terraform manages, including the namespace and its data (irreversible)
 	@$(TF) destroy -auto-approve
 
-expose: ## (Re)reconcile the ELBv2 so the neo4j HTTP browser (neo4j-server-1) is on the ALB
-	@$(MAKE) --no-print-directory -C ../elbv2 apply
-
-open: ## Open the neo4j browser (ALB) in the default browser; prints prereqs if unreachable
-	@scripts/open.sh
-
-verify: ## up -> replicate -> kill-one-core self-heal -> down/up -> assert no data loss
-	@scripts/verify.sh
-
 status: ## Show all 3 cores' pods/svc/statefulset/PVCs, ArgoCD Application sync status, and terraform state
 	@kubectl -n neo4j-heimdall get pods,svc,statefulset,pvc -o wide 2>/dev/null || true
 	@echo; kubectl -n argocd get application -l app.kubernetes.io/part-of=neo4j-heimdall -o wide 2>/dev/null || true
 	@echo; $(TF) state list 2>/dev/null || true
 
-forward: ## Port-forward 7474 (browser) + 7687 (bolt) to the seed core (foreground)
-	@scripts/forward.sh
+# --- Lab-only targets below ---------------------------------------------
+# Everything from here down is Floci-lab operational tooling (scripts/lab/):
+# ALB exposure (no real Ingress/ALB controller in Floci), laptop-driven
+# backup/recover, and the self-heal test harness. None of this travels with
+# the reusable neo4j content (values/*.yaml, chart reference, Application
+# template) into a real dev/prod deployment — see k8s.ground-zero.eks-6btr
+# and k8s.ground-zero.eks-2f2l.
 
-backup: ## Online backup of the 'neo4j' database, copied to the host (survives destroy)
-	@scripts/backup.sh
+expose: ## [lab-only] (Re)reconcile the ELBv2 so the neo4j HTTP browser (neo4j-server-1) is on the ALB
+	@$(MAKE) --no-print-directory -C ../elbv2 apply
 
-recover: ## DR runbook: rebuild 'neo4j' on a fresh cluster from the latest host backup
-	@scripts/recover.sh $(ARGS)
+open: ## [lab-only] Open the neo4j browser (ALB) in the default browser; prints prereqs if unreachable
+	@scripts/lab/open.sh
+
+verify: ## [lab-only] up -> replicate -> kill-one-core self-heal -> down/up -> assert no data loss
+	@scripts/lab/verify.sh
+
+forward: ## [lab-only] Port-forward 7474 (browser) + 7687 (bolt) to the seed core (foreground)
+	@scripts/lab/forward.sh
+
+backup: ## [lab-only] Online backup of the 'neo4j' database, copied to the host (survives destroy)
+	@scripts/lab/backup.sh
+
+recover: ## [lab-only] DR runbook: rebuild 'neo4j' on a fresh cluster from the latest host backup
+	@scripts/lab/recover.sh $(ARGS)
 
 sync: ## Force ArgoCD to re-check git now instead of waiting for its poll interval: make sync ARGS="neo4j-server-1"
 	@for s in $(if $(ARGS),$(ARGS),$(SERVERS)); do \
@@ -69,7 +77,7 @@ sync: ## Force ArgoCD to re-check git now instead of waiting for its poll interv
 
 test: ## Unit tests (JUnit XML -> reports/testing) + terraform fmt/validate
 	@mkdir -p reports/testing
-	@bats --report-formatter junit --output reports/testing test/lib.bats
+	@bats --report-formatter junit --output reports/testing test/lib.bats test/lab/lib.bats
 	@terraform fmt -check -recursive .
 	@$(TF) validate
 

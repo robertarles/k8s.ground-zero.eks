@@ -4,7 +4,7 @@
 # actionable checklist instead of opening a tab to a dead connection.
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-ROOT="$(cd "$HERE/../../.." && pwd)"
+ROOT="$(cd "$HERE/../../../.." && pwd)"
 source "$HERE/lib.sh"
 
 url="http://127.0.0.1:$(nd_http_listen)/browser/"

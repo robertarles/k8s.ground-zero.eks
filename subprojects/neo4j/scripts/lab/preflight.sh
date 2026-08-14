@@ -2,7 +2,7 @@
 # Guard rails 'terraform apply' can't give as clear an error for.
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-ROOT="$(cd "$HERE/../../.." && pwd)"
+ROOT="$(cd "$HERE/../../../.." && pwd)"
 # shellcheck source=lib.sh
 source "$HERE/lib.sh"
 export KUBECONFIG="$ROOT/.kube/config"

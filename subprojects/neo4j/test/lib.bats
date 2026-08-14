@@ -1,9 +1,11 @@
 #!/usr/bin/env bats
-# Unit tests for the neo4j subproject's pure helpers. No cluster required.
+# Unit tests for the neo4j subproject's portable config-mirror helpers (no
+# Floci-specific literals). No cluster required. Lab-only helpers (ALB listen
+# port, host backup dir) are tested separately in test/lab/lib.bats.
 
 setup() {
   SUBP="$(cd "$BATS_TEST_DIRNAME/.." && pwd)"
-  unset ND_NS ND_CLUSTER_NAME NEO4J_PASSWORD ND_CHART_VERSION ND_HTTP_LISTEN ND_BACKUP_DIR
+  unset ND_NS ND_CLUSTER_NAME NEO4J_PASSWORD ND_CHART_VERSION
   source "$SUBP/scripts/lib.sh"
 }
 
@@ -17,12 +19,6 @@ setup() {
 
 @test "3 servers, seed is the first" {
   [ "$(nd_servers)" = "$(printf 'neo4j-server-1\nneo4j-server-2\nneo4j-server-3')" ]
-}
-
-@test "http listen is inside the elb loopback range" {
-  source "$SUBP/../elbv2/scripts/lib.sh"
-  run listener_port_in_range "$(nd_http_listen)"
-  [ "$status" -eq 0 ]
 }
 
 @test "overrides" {

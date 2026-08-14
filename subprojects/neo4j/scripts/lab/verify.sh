@@ -17,8 +17,8 @@
 # targets (Terraform underneath), same as this always worked.
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-ROOT="$(cd "$HERE/../../.." && pwd)"
-SUB="$(cd "$HERE/.." && pwd)"
+ROOT="$(cd "$HERE/../../../.." && pwd)"
+SUB="$(cd "$HERE/../.." && pwd)"
 source "$HERE/lib.sh"
 export KUBECONFIG="$ROOT/.kube/config"
 ns="$(nd_ns)"; pw="$(nd_password)"; seed="$(nd_seed)"

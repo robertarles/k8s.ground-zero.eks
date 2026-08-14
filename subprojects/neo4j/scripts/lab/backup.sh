@@ -10,7 +10,7 @@
 # there's nothing here for Terraform to declare.
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-ROOT="$(cd "$HERE/../../.." && pwd)"
+ROOT="$(cd "$HERE/../../../.." && pwd)"
 source "$HERE/lib.sh"
 export KUBECONFIG="$ROOT/.kube/config"
 ns="$(nd_ns)"; seed="$(nd_seed)"; pod="${seed}-0"

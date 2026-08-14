@@ -28,7 +28,7 @@ deployments the same way — no dev/prod environments or `values/dev.yaml`
   commit`/`git push gitops main` to actually change what's deployed (see
   "Day-2 workflow" below).
 
-## What's still imperative, on purpose (`scripts/*.sh`)
+## What's still imperative, on purpose (`scripts/lab/*.sh`)
 
 These are runtime *operations* against a live pod, not state declarations,
 regardless of who applies the Helm release:
@@ -45,6 +45,35 @@ regardless of who applies the Helm release:
 These scripts call `make up`/`make down` as black boxes when they need to
 re-provision — both keep behaving the same from their point of view (3/3
 StatefulSets ready after `up`; workload gone/data kept after `down`).
+
+## Portability: what travels, what doesn't
+
+This subproject's reusable payload — the content a real dev/prod gitops repo
+would adopt, per an already-running ArgoCD pointed at it — is `values/*.yaml`
+(+ future per-environment overlays), the chart reference/version, and
+`manifests/application.yaml.tftpl` as a reference for the Application shape
+an external ArgoCD needs (see the open issue on replacing this per-core
+Terraform template with an ApplicationSet, and the issue documenting the
+external-ArgoCD prerequisite contract).
+
+Everything else here — `neo4j.tf`/`namespace.tf`/`providers.tf` (this lab's
+own Terraform-applies-directly-to-the-cluster bootstrap, standing in for a
+platform team that doesn't exist in this lab) and everything under
+`scripts/lab/` (ALB exposure via `subprojects/elbv2`, laptop-driven
+backup/recover, the self-heal test harness) — is Floci-lab operational
+tooling. None of it is meant to be copied into a real deployment: a real
+platform already has its own namespace/secret/Application provisioning, a
+real ALB/Ingress controller, and its own backup/recovery strategy (see the
+prod backup/recovery runbook issue — that's real-deployment backup, and it's
+explicitly a different, real design, not a portable version of `backup.sh`).
+
+`scripts/lib.sh` (top-level, outside `scripts/lab/`) is a middle case: its
+helpers (`nd_ns`, `nd_servers`, `nd_chart_version`, etc.) mirror
+`variables.tf`'s defaults with no Floci-specific literals. They're not part
+of the portable payload either — a real deployment defines its own
+equivalents — but they're kept separate from `scripts/lab/`'s Floci-only
+additions (`nd_http_listen`, `nd_backup_dir`, layered on top in
+`scripts/lab/lib.sh`) so the boundary is visible at a glance.
 
 ## One-time bootstrap sequence
 
@@ -105,13 +134,18 @@ points at the right repo/paths."
 ```bash
 make deps     # install terraform if missing
 make up       # apply the Application objects, wait for ArgoCD sync + raft formation
-make expose   # add the HTTP browser (neo4j-server-1) to the ALB
-make forward  # port-forward 7474 (browser) + 7687 (bolt) to the seed core
 make status   # pods/services/statefulsets/PVCs + ArgoCD Application sync status + terraform state
-make verify   # write+replicate a marker, kill one core (self-heal), down/up, check ALB
 make sync     # force ArgoCD to re-check git now instead of waiting for its poll interval
 make down     # cascade-delete via ArgoCD — KEEP data+backups PVCs
 make destroy  # terraform destroy (everything) — deletes the namespace + all data
+
+# lab-only (scripts/lab/) — see "Portability" below
+make expose   # add the HTTP browser (neo4j-server-1) to the ALB
+make open     # open the neo4j browser (ALB) in the default browser
+make forward  # port-forward 7474 (browser) + 7687 (bolt) to the seed core
+make verify   # write+replicate a marker, kill one core (self-heal), down/up, check ALB
+make backup   # online backup of the 'neo4j' database, copied to the host
+make recover  # DR runbook: rebuild 'neo4j' on a fresh cluster from the latest host backup
 ```
 
 Default auth is `neo4j / labpassword` (`kubernetes_secret.neo4j_auth` in
