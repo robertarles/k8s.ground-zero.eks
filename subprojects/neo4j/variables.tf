@@ -28,15 +28,15 @@ variable "neo4j_password" {
 variable "argocd_namespace" {
   type        = string
   default     = "argocd"
-  description = "Namespace ArgoCD (subprojects/gitops) runs in — where the Application objects are created."
+  description = "Namespace ArgoCD (cluster-infra/gitops) runs in — where the Application objects are created."
 }
 
 variable "gitops_repo_url" {
   type = string
-  # Deterministic from subprojects/gitops's own defaults (git_namespace,
+  # Deterministic from cluster-infra/gitops's own defaults (git_namespace,
   # gitea_admin_user, repo name) — override only if those were changed.
   default     = "http://gitea-http.git-server.svc.cluster.local:3000/gitops/k8s.ground-zero.eks.git"
-  description = "In-cluster Gitea URL ArgoCD's repo-server reads values/*.yaml from — see subprojects/gitops's 'gitea_in_cluster_url' output."
+  description = "In-cluster Gitea URL ArgoCD's repo-server reads values/*.yaml from — see cluster-infra/gitops's 'gitea_in_cluster_url' output."
 }
 
 variable "gitops_repo_revision" {

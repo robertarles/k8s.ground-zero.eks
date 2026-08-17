@@ -54,7 +54,8 @@ scripts/
   kubeconfig.sh          # aws eks update-kubeconfig -> ./.kube/config
   pf-protect.sh          # macOS pf backstop
   coverage.sh / coverage-exercise.sh
-subprojects/             # (P3-P6) ecr, elbv2, pvc-demo, notes-graph
+cluster-infra/            # lab-only Bootstrap infra, standing in for a platform team: elbv2, gitops
+subprojects/              # deployable workloads/training: ecr, neo4j, notes-graph, pvc-demo
 test/
   lib.bats               # unit
   cluster.bats           # (P7) live smoke

@@ -15,7 +15,7 @@ workflow" section headers), now made explicit as the design boundary:
 | Layer         | What                                                                                                                           | Owned/touched by                                                | Tool                                                                                                                                              | Frequency                                                            |
 |---------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|-----------------------------------------------------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|----------------------------------------------------------------------|
 | **Substrate** | The Kubernetes cluster itself — nodes, control plane                                                                           | Kube-admin / platform / cloud team                              | `cluster/` (this lab's own Terraform state, separate from this subproject)                                                                        | Rare — cluster lifecycle only (`make cluster-up`/`cluster-recreate`) |
-| **Bootstrap** | The namespace, the auth secret, and the ArgoCD `ApplicationSet` object itself — the "docking point" Day-2 changes flow into | Platform/GitOps team (in this lab: whoever runs `make up` here) | This subproject's own Terraform (`neo4j.tf`/`namespace.tf`/`providers.tf`), plus `subprojects/gitops` bootstrapping ArgoCD+Gitea themselves | Rare — once per environment, re-run only after a full teardown       |
+| **Bootstrap** | The namespace, the auth secret, and the ArgoCD `ApplicationSet` object itself — the "docking point" Day-2 changes flow into | Platform/GitOps team (in this lab: whoever runs `make up` here) | This subproject's own Terraform (`neo4j.tf`/`namespace.tf`/`providers.tf`), plus `cluster-infra/gitops` bootstrapping ArgoCD+Gitea themselves | Rare — once per environment, re-run only after a full teardown       |
 | **Day-2**     | Raft topology (`servers.yaml`) and Helm config (`values/*.yaml`)                                                               | Anyone with `git push` access — no kube-admin privilege needed  | Git + ArgoCD only                                                                                                                                 | Routine — this is where ongoing work happens                         |
 
 In a real (non-lab) deployment, Substrate is not, and Bootstrap is largely **not this repo's job**
@@ -23,14 +23,22 @@ In a real (non-lab) deployment, Substrate is not, and Bootstrap is largely **not
 ## LAB: Who owns what in this environment
 
 - **Terraform** (this subproject, the **Bootstrap** layer): `kubernetes_namespace`
-  - `kubernetes_secret` (pre-conditions the pods need), and the one ArgoCD
-  `ApplicationSet` object (`neo4j.tf`) — applied via `null_resource` +
-  `local-exec kubectl apply`, not the Kubernetes provider's
-  `kubernetes_manifest` resource (which would need the `ApplicationSet`
-  CRD's schema at **plan time**, a cross-subproject sequencing hazard since
+  + `kubernetes_secret` (pre-conditions the pods need), and the one ArgoCD
+  `ApplicationSet` object (`neo4j.tf`) — applied via the `kubectl_manifest`
+  resource (`alekc/kubectl` provider), which gives real drift detection (a
+  live read on every plan/apply). Not the Kubernetes provider's own
+  `kubernetes_manifest` resource: that needs the `ApplicationSet` CRD's
+  schema at **plan time**, a cross-subproject sequencing hazard since
   `gitops` is a separate Terraform state with no native dependency link to
-  this one).
-- **ArgoCD** (`subprojects/gitops`, bridging **Bootstrap** to **Day-2**): its
+  this one — `kubectl_manifest` avoids that by not validating against the
+  live schema at plan time. (A `null_resource` + `local-exec kubectl apply`
+  was used here originally; confirmed live on 2026-08-17 that it has no
+  drift detection — after a full cluster wipe+recreate, `make up` silently
+  created nothing because Terraform's state still believed the
+  `ApplicationSet` existed. `kubectl_manifest` fixes this: verified that
+  deleting the live object out-of-band now makes `terraform plan` correctly
+  show it needs to be recreated, instead of reporting no changes.)
+- **ArgoCD** (`cluster-infra/gitops`, bridging **Bootstrap** to **Day-2**): its
   ApplicationSet controller watches `servers.yaml` (a git `files` generator)
   and generates one `Application` per entry — each a **multi-source** spec
   combining the vendor chart (`https://helm.neo4j.com/neo4j`) with this
@@ -78,23 +86,25 @@ k8s.ground-zero.eks-2f2l).
 Everything else here is Bootstrap or Substrate, and none of it is meant to
 be copied into a real deployment: `neo4j.tf`/`namespace.tf`/`providers.tf`
 (this lab's own Terraform-applies-directly-to-the-cluster Bootstrap,
-standing in for a platform team that doesn't exist in this lab) and
-everything under `scripts/lab/` (ALB exposure via `subprojects/elbv2`,
-laptop-driven backup/recover, the self-heal test harness) are Floci-lab
-operational tooling. A real platform already has its own
-namespace/secret/ApplicationSet provisioning (Bootstrap), a real
-ALB/Ingress controller, and its own backup/recovery strategy (see the prod
-backup/recovery runbook issue — that's real-deployment backup, and it's
-explicitly a different, real design, not a portable version of `backup.sh`).
+standing in for a platform team that doesn't exist in this lab) and **all**
+of `scripts/` (ALB exposure via `cluster-infra/elbv2`, laptop-driven
+backup/recover, the self-heal test harness, and the config-mirror helpers
+in `scripts/lab/lib.sh`) are Floci-lab operational tooling. A real platform
+already has its own namespace/secret/ApplicationSet provisioning
+(Bootstrap), a real ALB/Ingress controller, and its own backup/recovery
+strategy (see the prod backup/recovery runbook issue — that's
+real-deployment backup, and it's explicitly a different, real design, not a
+portable version of `backup.sh`).
 
-`scripts/lib.sh` (top-level, outside `scripts/lab/`) is a middle case: its
-helpers (`nd_ns`, `nd_chart_version`, etc.) mirror `variables.tf`'s
-defaults with no Floci-specific literals, and `nd_servers()` reads
-`servers.yaml` directly (Day-2 content). None of `scripts/lib.sh` itself is
-part of the portable payload — a real deployment defines its own
-equivalent tooling — but it's kept separate from `scripts/lab/`'s
-Floci-only additions (`nd_http_listen`, `nd_backup_dir`, layered on top in
-`scripts/lab/lib.sh`) so the boundary is visible at a glance.
+There's no partial exception here: nothing in a final deployment ever
+executes any bash from this repo — ArgoCD reconciles `values/*.yaml` and
+`servers.yaml` directly. An earlier version of this doc carved out
+`scripts/lib.sh` (formerly top-level, outside `scripts/lab/`) as a "middle
+case" because its helpers had no Floci-specific literal values — but every
+actual consumer of it was itself lab-only tooling or a unit test, so that
+was a real distinction (generic vs. Floci-flavored *values*) being
+overstated as a portability boundary it didn't have. It's since been
+collapsed into `scripts/lab/lib.sh` — one file, one honest classification.
 
 ## One-time bootstrap sequence
 
@@ -102,7 +112,7 @@ Floci-only additions (`nd_http_listen`, `nd_backup_dir`, layered on top in
 the repo root) — this sequence is what gets a clean cluster back to "ArgoCD
 reconciling Neo4j," and is the thing to re-run after every recreate (after
 first restoring the k3s volume backup, if one was taken — see
-[`subprojects/gitops`'s README](../gitops/README.md#durability-across-a-total-cluster-recreation)).
+[`cluster-infra/gitops`'s README](../../cluster-infra/gitops/README.md#durability-across-a-total-cluster-recreation)).
 
 ```bash
 # 1. Cluster substrate (repo root)
@@ -114,14 +124,14 @@ make cluster-up
 make -C subprojects/neo4j down
 
 # 3. Bring up the GitOps controllers (Gitea + ArgoCD)
-make -C subprojects/gitops deps
-make -C subprojects/gitops up
+make -C cluster-infra/gitops deps
+make -C cluster-infra/gitops up
 
 # 4. Expose Gitea to the laptop over the ALB
-make -C subprojects/elbv2 apply
+make -C cluster-infra/elbv2 apply
 
 # 5. One-time: push this monorepo into Gitea (idempotent to re-run)
-make -C subprojects/gitops bootstrap-repo
+make -C cluster-infra/gitops bootstrap-repo
 
 # 6. Apply the ArgoCD ApplicationSet (Bootstrap) and wait for it to generate
 #    + sync Applications and for raft formation (Day-2, driven from
@@ -227,6 +237,11 @@ at anything beyond this lab, get a real commercial key and switch to
   are for. `make down` keeps every core's `data`/`backups` PVC, so a routine
   `down && up` never needs this path.
 
+These two guarantees are the tip of the iceberg — for the full failure-mode
+catalogue (quorum loss, corrupted data, silent raft drift, bad Day-2
+pushes, and more) with step-by-step diagnosis/recovery for a support team
+with no direct cluster access, see [`RUNBOOK.md`](RUNBOOK.md).
+
 ## Confirmed in practice
 
 Empirically verified against a live Floci lab (not just designed):
@@ -255,3 +270,21 @@ Empirically verified against a live Floci lab (not just designed):
   per-core `Application`s, pushed the new ApplicationSet-based code to
   Gitea, brought it back up, and confirmed pre-existing data and all raft
   members survived intact.
+- `null_resource` has no drift detection resurfaced as a bigger problem than
+  the `down`-must-target-state fix above covered: a **full cluster
+  wipe+recreate** (not going through this subproject's own `make down`
+  first) also left Terraform's state believing the `ApplicationSet` existed
+  — `make up` silently created nothing, no error, just a confusing timeout.
+  Fixed by switching to the `kubectl_manifest` resource (`alekc/kubectl`
+  provider), which does a live read on every plan/apply instead of trusting
+  stale state. Verified live: deleted the `ApplicationSet` out-of-band,
+  confirmed `terraform plan` now correctly reports it needs to be
+  recreated — under the old `null_resource`, that same test showed no
+  changes.
+- When editing a resource block's `.tf` definition and destroying it in the
+  same session, order matters: destroy-time provisioners are read from the
+  resource's *current* config, so removing the block first and then
+  destroying the orphaned state entry silently skips the provisioner. Tear
+  down using the code as it stands, *then* edit — same lesson as the
+  ApplicationSet migration's own safe-sequencing pattern, re-confirmed here
+  the hard way.

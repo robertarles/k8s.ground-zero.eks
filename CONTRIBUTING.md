@@ -6,6 +6,22 @@ This project exposes a consistent Make interface.
 Targets may wrap native tooling (for example, `make build` may run `npm run build`, `go build`, `cargo build`, etc.);
 The Makefile specifies the interface and required results, not the tools used to produce them.
 
+## `subprojects/` vs `cluster-infra/`
+
+Two categories of Makefile-driven module, both under the same SDLC contract
+(`help`/`test`/`status`/`info` as applicable) but different in kind:
+
+- `subprojects/` — deployable workloads and training: things you're here to
+  learn or exercise (e.g. `ecr`'s ECR-primitive training, `neo4j`'s
+  GitOps-deployed cluster).
+- `cluster-infra/` — lab-only Bootstrap infra that stands in for a platform
+  team that doesn't exist in this lab (e.g. `elbv2`'s ALB emulation,
+  `gitops`'s ArgoCD+Gitea bootstrap). Nothing here is meant to travel into a
+  real deployment — a real platform already has its own equivalent.
+
+When adding a new module, ask "is this something you deploy/learn, or
+infrastructure everything else leans on" to place it correctly.
+
 ## Lab info: `status` vs `info`
 
 Every subproject Makefile that manages a live, network-reachable, or
