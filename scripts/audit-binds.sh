@@ -60,9 +60,12 @@ fi
 echo
 echo "How to shut it:"
 echo "  - Floci emulator (4566): 'make floci-down' then 'make floci-up' (loopback compose)"
-echo "  - k3s API / ECR / ELB child containers: Floci hardcodes 0.0.0.0; either"
+echo "  - k3s API / ELB child containers: Floci hardcodes 0.0.0.0; either"
 echo "    'make cluster-down' to remove them, or apply the pf backstop ('make pf-protect')"
 echo "    which blocks inbound to lab ports on non-loopback interfaces."
+echo "  - ECR registry child container: 'make cluster-down' does NOT remove this one"
+echo "    (it outlives the cluster on purpose — see the note it prints); the pf"
+echo "    backstop covers it in the meantime, or 'docker rm -f $(ecr_container)' directly."
 echo
 
 if [ "${ALLOW_EXPOSED:-0}" = "1" ]; then
