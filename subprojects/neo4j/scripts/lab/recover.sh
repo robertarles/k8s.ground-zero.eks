@@ -6,10 +6,11 @@
 # databases." A partial loss (1 of 3 cores) self-heals automatically via
 # raft; that path is exercised by `make verify`, not this script.
 #
-# FIRST CUT: this sequencing is synthesized from Neo4j's documented
-# standalone-restore and clustered-restore procedures, checked against
-# current docs but NOT yet exercised end-to-end in this repo. Validate it
-# with a real drill before relying on it during an actual incident.
+# Exercised end-to-end live, 2026-08-17 (make backup -> genuine make
+# destroy -> this script), which found and fixed two real bugs: a
+# clustered restore needs existingDataSeedServer (not just
+# existingData:'use'), and the DROP DATABASE step needed IF EXISTS for
+# retry-safety. See RUNBOOK.md section 3 for the full drill.
 #
 # Imperative on purpose: cypher-shell DDL and kubectl cp are runtime
 # operations, not infrastructure state — Terraform has nothing to declare

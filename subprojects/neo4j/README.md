@@ -27,7 +27,7 @@ In a real (non-lab) deployment, Substrate is not, and Bootstrap is largely **not
 These are runtime *operations* against a live pod, not state declarations, regardless of who applies the Helm release:
 
 - `verify.sh` — kill a pod, assert the StatefulSet self-heals and no data was lost.
-- `backup.sh` / `recover.sh` — `neo4j-admin`/`cypher-shell` exec'd into a pod, plus `kubectl cp` to/from the host. `recover.sh` is a **first cut**: synthesized from Neo4j's documented restore procedures, checked against current docs but not yet exercised end-to-end in this repo — run a real drill before trusting it in an actual incident.
+- `backup.sh` / `recover.sh` — `neo4j-admin`/`cypher-shell` exec'd into a pod, plus `kubectl cp` to/from the host. `recover.sh` was exercised end-to-end live, 2026-08-17 (`make backup` → genuine `make destroy` → `recover.sh`) — found and fixed two real bugs in the process (a clustered restore needs `existingDataSeedServer`, and `DROP DATABASE` needed `IF EXISTS` for retry-safety); see `RUNBOOK.md` §3 for the full drill and current, corrected procedure.
 - `forward.sh` — a long-running `kubectl port-forward` loop.
 
 These scripts call `make up`/`make down` as black boxes when they need to re-provision — both keep behaving the same from their point of view (3/3 StatefulSets ready after `up`; workload gone/data kept after `down`).

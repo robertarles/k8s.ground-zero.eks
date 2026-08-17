@@ -18,16 +18,16 @@ Tracking: [k8s.ground-zero.eks-sls9](.) (parent), one child bean per section bel
 
 ## Quick triage
 
-| Symptom | Likely failure mode | Section |
-|---|---|---|
-| One core's pod is restarting/not Ready in `make status`; other 2 fine | Single-core crash | [§1](#1-single-core-crash) |
-| 2 or 3 cores `NotReady`/`CrashLoopBackOff` at once; queries timing out | Quorum loss | [§2](#2-quorum-loss-2-of-3-cores-down) |
-| All 3 cores down, or `make status` shows nothing deployed | Total loss | [§3](#3-total-loss-all-3-down--make-destroy) |
-| One core keeps crash-looping *after* a restart; other 2 stay healthy | Corrupted/bad on-disk data | [§4](#4-corrupted-bad-on-disk-data) |
-| Everything shows `Healthy`/`Synced`, but one core's data looks stale | Silent raft membership drift | [§5](#5-silent-raft-membership-drift) |
-| ArgoCD shows **zero** Applications for neo4j, or the ApplicationSet itself errors | GitOps pipeline broken | [§6](#6-gitops-pipeline-broken-applicationset-cant-reach-gitea) |
-| All 3 Applications go `OutOfSync`/`Degraded` right after a git push | Bad Day-2 config push | [§7](#7-bad-day-2-config-push) |
-| Pods `Pending` or `OOMKilled` with no obvious raft/data cause | Host resource starvation | [§8](#8-host-resource-starvation) |
+| Symptom                                                                           | Likely failure mode          | Section                                                         |
+|-----------------------------------------------------------------------------------|------------------------------|-----------------------------------------------------------------|
+| One core's pod is restarting/not Ready in `make status`; other 2 fine             | Single-core crash            | [§1](#1-single-core-crash)                                      |
+| 2 or 3 cores `NotReady`/`CrashLoopBackOff` at once; queries timing out            | Quorum loss                  | [§2](#2-quorum-loss-2-of-3-cores-down)                          |
+| All 3 cores down, or `make status` shows nothing deployed                         | Total loss                   | [§3](#3-total-loss-all-3-down--make-destroy)                    |
+| One core keeps crash-looping *after* a restart; other 2 stay healthy              | Corrupted/bad on-disk data   | [§4](#4-corrupted-bad-on-disk-data)                             |
+| Everything shows `Healthy`/`Synced`, but one core's data looks stale              | Silent raft membership drift | [§5](#5-silent-raft-membership-drift)                           |
+| ArgoCD shows **zero** Applications for neo4j, or the ApplicationSet itself errors | GitOps pipeline broken       | [§6](#6-gitops-pipeline-broken-applicationset-cant-reach-gitea) |
+| All 3 Applications go `OutOfSync`/`Degraded` right after a git push               | Bad Day-2 config push        | [§7](#7-bad-day-2-config-push)                                  |
+| Pods `Pending` or `OOMKilled` with no obvious raft/data cause                     | Host resource starvation     | [§8](#8-host-resource-starvation)                               |
 
 ---
 
@@ -92,9 +92,11 @@ After both fixes, a second live run restored all 3 cores from a single host-side
 **Status**: done. The scary part of this failure mode is real and was caught on camera, not hypothetical: during [§4](#4-corrupted-bad-on-disk-data)'s live test, the instant the replaced core's pod passed its readiness probe (`Running`, `Ready`, ArgoCD `Synced`/`Healthy` — everything Kubernetes and ArgoCD can see), `SHOW SERVERS` showed it `state: Free` — not actually participating in the database. Neither `make status`'s `kubectl get` output nor ArgoCD had any way to know that. Confirmed, 2026-08-17, [k8s.ground-zero.eks-0el6](.).
 
 - **Detection**: this check needs no `kubectl` — it's a plain read-only Cypher query, runnable from the neo4j Browser at the URL `make info` prints (`http://127.0.0.1:<port>/browser/`, needs `make expose` to have run at least once), logged in with the credentials `make info` also prints:
+
   ```cypher
   SHOW SERVERS YIELD name, address, state, health;
   ```
+
   Expect exactly 3 rows, one per `servers.yaml` entry, all `state: Enabled` and `health: Available`. Anything else — a 4th/stale row, `Free`, `Cordoned`, `Unavailable`, or a `NULL` address — is drift, even if `make status` shows all 3 pods `Running`/`Ready`.
 - **Diagnosis**: what the extra `state`/`health` values mean:
   - `Enabled` / `Available`, but `SHOW DATABASE neo4j YIELD address, currentStatus, requestedStatus` shows a mismatch for that address — still catching up (normal right after a restart/replace). Not drift; just wait.
@@ -132,8 +134,10 @@ After both fixes, a second live run restored all 3 cores from a single host-side
 - **Detection**: this masquerades as almost any other failure mode in this runbook — don't let it send you down a raft/data rabbit hole. The actual tell is in `make status`'s existing `kubectl get pods` output, just in a column easy to skim past: `STATUS: Pending` (never scheduled — no node had room) or `STATUS: OOMKilled` in the `RESTARTS`/last-state column (scheduled fine, then killed for exceeding its memory limit). Neither of those strings appears for a genuine raft/crash/corruption problem — those show `CrashLoopBackOff`, `Running` (with the *pod* healthy but raft not), or similar. `Pending`/`OOMKilled` specifically point at the host, not neo4j.
 - **Diagnosis**: `kubectl -n neo4j-heimdall describe pod <pod>`'s `Events` section confirms it in plain language — `Insufficient memory` (from the scheduler, for `Pending`) or `OOMKilled` with the exit reason (for a pod that started then got killed). No neo4j-side (Cypher) diagnosis needed or useful here — this is entirely below the database's own view.
 - **Recovery**: bump Colima's resources (disruptive — stops every container Floci runs, so warn before running it):
+
   ```bash
   colima stop && colima start --cpu 4 --memory 10
   ```
+
   After it restarts, re-run `make -C subprojects/neo4j up` — the previously `Pending`/`OOMKilled` pods should schedule and start cleanly against the larger VM; no data was lost (their PVCs persist across a Colima resize, this only touches the VM's own resource ceiling).
 - **Escalation**: n/a — this one's self-service by design, and doesn't require `kubectl` write access, just running the `colima`/`make` commands above from a laptop that has them installed.
