@@ -387,13 +387,44 @@ matter for correctly recognizing and not panicking over this. See
 
 ## 8. Host resource starvation
 
-**Status**: partially documented (README's "Resource sizing" section has
-the Colima resize command) — symptom-recognition write-up pending. See
-[k8s.ground-zero.eks-n6bo](.). Lab-only concern; a real deployment would
-want real alerting instead (see `k8s.ground-zero.eks-2f2l`/`vo03`).
+**Status**: done. Lab-only concern, deliberately documentation-only per
+this bean's own scope — real alerting (Prometheus/Grafana-style) would be
+the right answer for a real dev/prod deployment, but is overkill to build
+for this single-laptop lab; noted as a call-out for
+`k8s.ground-zero.eks-2f2l`/`vo03` instead of built here. Found and fixed a
+real doc-staleness bug while scoping this: `README.md`'s "Resource
+sizing" section still described the *original* 2 CPU / 2GiB Colima cap as
+current, when the live VM has actually been running at 4 CPU / 10GiB for
+a while (confirmed via `colima list`, 2026-08-17) — comfortably above the
+1.5 CPU / 6Gi three cores require. Fixed the README to describe the
+actual current state rather than a stale historical constraint. See
+[k8s.ground-zero.eks-n6bo](.).
 
-- **Detection**: TBD
-- **Diagnosis**: TBD
-- **Recovery**: bump Colima — `colima stop && colima start --cpu 4 --memory 8`
-  (disruptive — stops every container Floci runs).
-- **Escalation**: n/a — this one's self-service by design.
+- **Detection**: this masquerades as almost any other failure mode in
+  this runbook — don't let it send you down a raft/data rabbit hole. The
+  actual tell is in `make status`'s existing `kubectl get pods` output,
+  just in a column easy to skim past: `STATUS: Pending` (never scheduled
+  — no node had room) or `STATUS: OOMKilled` in the `RESTARTS`/last-state
+  column (scheduled fine, then killed for exceeding its memory limit).
+  Neither of those strings appears for a genuine raft/crash/corruption
+  problem — those show `CrashLoopBackOff`, `Running` (with the *pod*
+  healthy but raft not), or similar. `Pending`/`OOMKilled` specifically
+  point at the host, not neo4j.
+- **Diagnosis**: `kubectl -n neo4j-heimdall describe pod <pod>`'s `Events`
+  section confirms it in plain language — `Insufficient memory` (from the
+  scheduler, for `Pending`) or `OOMKilled` with the exit reason (for a
+  pod that started then got killed). No neo4j-side (Cypher) diagnosis
+  needed or useful here — this is entirely below the database's own view.
+- **Recovery**: bump Colima's resources (disruptive — stops every
+  container Floci runs, so warn before running it):
+  ```bash
+  colima stop && colima start --cpu 4 --memory 10
+  ```
+  After it restarts, re-run `make -C subprojects/neo4j up` — the
+  previously `Pending`/`OOMKilled` pods should schedule and start
+  cleanly against the larger VM; no data was lost (their PVCs persist
+  across a Colima resize, this only touches the VM's own resource
+  ceiling).
+- **Escalation**: n/a — this one's self-service by design, and doesn't
+  require `kubectl` write access, just running the `colima`/`make`
+  commands above from a laptop that has them installed.

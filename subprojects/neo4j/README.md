@@ -205,16 +205,23 @@ them. `kubectl -n argocd get application` is the source of truth now.
 
 ## Resource sizing
 
-This host's Colima VM is capped at **2 CPU / 2GiB** total, shared with k3s
-itself and everything else Floci runs. 3 Enterprise cores is a lot to ask of
-that. `values/lab.yaml` sizes each core down to a 512Mi heap / 256Mi
-pagecache / 2Gi memory limit specifically to fit — this proves the cluster
-forms, replicates, and self-heals; it is not a performance test. If pods sit
-`Pending` or get `OOMKilled`, bump Colima's memory first (disruptive — stops
-every container Floci runs):
+This host's Colima VM was originally capped at 2 CPU / 2GiB total, shared
+with k3s itself and everything else Floci runs — tight enough that 3
+Enterprise cores (each hard-floored at 0.5 CPU / 2Gi by the chart itself,
+`values/lab.yaml`) genuinely didn't fit. `values/lab.yaml` sizes each core
+down to a 512Mi heap / 256Mi pagecache within that 2Gi memory limit
+specifically to fit as much as possible — this proves the cluster forms,
+replicates, and self-heals; it is not a performance test. Colima has since
+been bumped to **4 CPU / 10GiB** (confirmed live via `colima list`,
+2026-08-17) — comfortably above the 1.5 CPU / 6Gi floor 3 cores require —
+so `Pending`/`OOMKilled` from host resource pressure shouldn't recur under
+normal lab use (see `RUNBOOK.md` §8 for how to recognize it if it does). If
+it ever does (e.g. after a fresh `colima delete` + default `colima start`
+resets this), bump it again (disruptive — stops every container Floci
+runs):
 
 ```bash
-colima stop && colima start --cpu 4 --memory 8
+colima stop && colima start --cpu 4 --memory 10
 ```
 
 ## Licensing
