@@ -54,13 +54,42 @@ survived. See [k8s.ground-zero.eks-plk7](.).
 
 ## 2. Quorum loss (2+ of 3 cores down)
 
-**Status**: TODO — research + decision pending. See
+**Status**: done. Research finding (confirmed against Neo4j's own docs, then
+proven live): this is **not** a separate recovery mechanism from
+§1 — it's the *same* self-heal, just needing more members back before raft
+can re-elect a leader. Verified live 2026-08-17: killed 2 of 3 cores
+simultaneously, confirmed the survivor correctly refused a write
+(`not the leader`), waited for both to roll back out via their StatefulSets,
+and the cluster recovered fully on its own — same server identities
+(rejoined as themselves, not new members), replication confirmed on the
+recovered cores, zero data loss. No new automation needed; the existing
+Kubernetes/StatefulSet self-heal already covers this. See
 [k8s.ground-zero.eks-inh8](.).
 
-- **Detection**: TBD
-- **Diagnosis**: TBD
-- **Recovery**: TBD
-- **Escalation**: TBD
+- **Detection**: `make status` shows 2+ cores not `Ready`; writes against
+  the survivor(s) fail with `08N07: not the leader` (this is the cluster
+  correctly protecting itself, not a bug).
+- **Diagnosis**: if you can still reach a core, `SHOW SERVERS YIELD name,
+  address, state;` shows fewer than 3 `Enabled`. Otherwise, `make status`
+  alone is enough — 2+ cores not `Ready` is the signal.
+- **Recovery**: do nothing destructive — just wait. Kubernetes brings the
+  down pods back via their StatefulSets, they rebind their **existing**
+  PVCs, and raft automatically re-forms and re-elects a leader once enough
+  members are reachable again. No manual raft/quorum command needed.
+- **Escalation — read this before touching anything**: **never** run
+  `neo4j-admin unbind`, and never delete a down core's PVC, while trying to
+  help. Per Neo4j's own documentation, a core whose cluster state has been
+  unbound can never be voted back into the cluster, and quorum cannot be
+  restored by dynamically adding a "new" member — only by an *existing*,
+  never-unbound member rejoining. If a down core's data is genuinely lost
+  (not just offline), this isn't a quorum-loss recovery anymore — treat it
+  as [§4](#4-corrupted-bad-on-disk-data) for that one core, or as
+  [§3](#3-total-loss-all-3-down--make-destroy) if you can no longer trust
+  any survivor's data. Reassuring note: the GitOps-only restart trick used
+  elsewhere in this runbook (remove/re-add in `servers.yaml`) never touches
+  PVCs or runs `unbind`, so it can't accidentally cause the unrecoverable
+  case even if used during an active incident — but there's still no
+  reason to use it here; recovery already happens without it.
 
 ## 3. Total loss (all 3 down / `make destroy`)
 
