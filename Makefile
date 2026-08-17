@@ -13,7 +13,7 @@ TEST_REPORTS := $(REPORTS)/testing
 COV_REPORTS  := $(REPORTS)/coverage
 
 .PHONY: help deps aws-env aws-profile preflight floci-up floci-down audit-binds \
-        cluster-up cluster-down cluster-recreate kubeconfig status info \
+        cluster-up cluster-down cluster-recreate kubeconfig kubeconfig-merge status info \
         backup restore pf-protect pf-unprotect pf-protect-persist test coverage reports-index clean
 
 help: ## Show this help
@@ -71,14 +71,23 @@ cluster-recreate: ## Delete then recreate the cluster from scratch
 kubeconfig: ## (Re)write ./.kube/config for the emulated EKS cluster
 	@scripts/kubeconfig.sh
 
+kubeconfig-merge: ## Print this lab merged with ~/.kube/config (read-only preview -- prints only, never writes)
+	@KUBECONFIG="$$HOME/.kube/config:$(KUBECONFIG)" kubectl config view --merge --flatten
+	@echo "# ^ preview only -- nothing was written to disk." >&2
+	@echo "# To actually use this merged view:" >&2
+	@echo "#   - point a GUI app (Lens, VS Code, etc.) at a file containing the above, or" >&2
+	@echo "#   - make it your default: BACK UP FIRST, then" >&2
+	@echo "#       cp ~/.kube/config ~/.kube/config.bak.\$$(date +%s) && make kubeconfig-merge > ~/.kube/config" >&2
+	@echo "# Re-run after 'make cluster-recreate' -- this cluster's cert/endpoint can change." >&2
+
 status: ## Show cluster nodes and info (warns if k3s image is unpinned)
 	@kubectl get nodes -o wide || true
 	@echo
 	@docker ps --format '{{.Names}}\t{{.Image}}' | grep -q 'rancher/k3s:latest' \
 		&& echo "WARN: k3s runs rancher/k3s:latest (unpinned — see cluster/floci.env)" || true
 
-info: ## Print connection info (URLs, ports, credentials) for every subproject that has any
-	@for d in subprojects/*/; do \
+info: ## Print connection info (URLs, ports, credentials) for every subproject/cluster-infra module that has any
+	@for d in subprojects/*/ cluster-infra/*/; do \
 		name="$$(basename "$$d")"; \
 		if [ -f "$$d/Makefile" ] && grep -qE '^info:' "$$d/Makefile"; then \
 			echo "== $$name =="; \
