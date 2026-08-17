@@ -1,4 +1,4 @@
-# subprojects/gitops
+# cluster-infra/gitops
 
 Bootstraps the two controllers `subprojects/neo4j` needs to become
 GitOps-driven: **Gitea** (an in-cluster git server) and **ArgoCD** (the

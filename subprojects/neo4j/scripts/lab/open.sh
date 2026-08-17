@@ -16,7 +16,7 @@ neo4j browser not reachable yet at $url
 Checklist:
   1. Cluster substrate up?        make -C $ROOT cluster-up
   2. Applications applied?        make up      (waits for ArgoCD sync + raft formation)
-  3. ALB route reconciled?        make expose  (or: make -C ../elbv2 apply)
+  3. ALB route reconciled?        make expose  (or: make -C ../../cluster-infra/elbv2 apply)
   4. Current state:               make status
 
 If those all look fine, ArgoCD may still be mid-sync — 'make status' shows

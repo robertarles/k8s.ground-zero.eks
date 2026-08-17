@@ -65,10 +65,10 @@ n="$(count_marker "$seed" "$marker")"
 echo "OK — neo4j-heimdall cluster data survived down/up (PVCs retained)"
 
 # ALB reachability (expose first if needed).
-"$ROOT/subprojects/elbv2/scripts/apply.sh" >/dev/null 2>&1 || true
+"$ROOT/cluster-infra/elbv2/scripts/apply.sh" >/dev/null 2>&1 || true
 for _ in $(seq 1 30); do
   body="$(curl -s -m5 "http://127.0.0.1:$(nd_http_listen)/" 2>/dev/null || true)"
   printf '%s' "$body" | grep -q 'neo4j_version' && { echo "OK — neo4j HTTP reachable through the ALB at 127.0.0.1:$(nd_http_listen)"; exit 0; }
   sleep 3
 done
-echo "WARN — ALB HTTP not confirmed (targets may still be warming); check 'make -C ../elbv2 status'"
+echo "WARN — ALB HTTP not confirmed (targets may still be warming); check 'make -C ../../cluster-infra/elbv2 status'"

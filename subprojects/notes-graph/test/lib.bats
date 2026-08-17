@@ -16,7 +16,7 @@ setup() {
 }
 
 @test "http listen is inside the elb loopback range" {
-  source "$SUBP/../elbv2/scripts/lib.sh"
+  source "$SUBP/../../cluster-infra/elbv2/scripts/lib.sh"
   run listener_port_in_range "$(ng_http_listen)"
   [ "$status" -eq 0 ]
 }

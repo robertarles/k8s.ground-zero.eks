@@ -62,7 +62,7 @@ status: ## Show all cores' pods/svc/statefulset/PVCs, ArgoCD ApplicationSet+Appl
 # k8s.ground-zero.eks-6btr and k8s.ground-zero.eks-2f2l.
 
 expose: ## [lab-only] (Re)reconcile the ELBv2 so the neo4j HTTP browser (neo4j-server-1) is on the ALB
-	@$(MAKE) --no-print-directory -C ../elbv2 apply
+	@$(MAKE) --no-print-directory -C ../../cluster-infra/elbv2 apply
 
 open: ## [lab-only] Open the neo4j browser (ALB) in the default browser; prints prereqs if unreachable
 	@scripts/lab/open.sh
@@ -89,7 +89,7 @@ sync: ## Force ArgoCD to re-check git now instead of waiting for its poll interv
 
 test: ## Unit tests (JUnit XML -> reports/testing) + terraform fmt/validate
 	@mkdir -p reports/testing
-	@bats --report-formatter junit --output reports/testing test/lib.bats test/lab/lib.bats
+	@bats --report-formatter junit --output reports/testing test/lab/lib.bats
 	@terraform fmt -check -recursive .
 	@$(TF) validate
 

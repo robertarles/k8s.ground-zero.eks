@@ -20,7 +20,7 @@ repo="$(gitops_repo_name)"
 remote="$(gitops_gitea_remote_name)"
 
 curl -sf -m5 "http://127.0.0.1:${listen}/api/v1/version" >/dev/null \
-  || { echo "Gitea not reachable at 127.0.0.1:${listen} — run 'make -C $ROOT/subprojects/elbv2 apply' first" >&2; exit 1; }
+  || { echo "Gitea not reachable at 127.0.0.1:${listen} — run 'make -C $ROOT/cluster-infra/elbv2 apply' first" >&2; exit 1; }
 
 url="http://${user}:${pw}@127.0.0.1:${listen}/${user}/${repo}.git"
 

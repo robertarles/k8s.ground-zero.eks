@@ -32,7 +32,7 @@ setup() {
 
 @test "route_sources lists routes.conf then sibling fragments" {
   run bash -c 'source "'"$SUBP"'/scripts/lib.sh"; route_sources /repo | head -1'
-  [ "$output" = "/repo/subprojects/elbv2/routes.conf" ]
+  [ "$output" = "/repo/cluster-infra/elbv2/routes.conf" ]
 }
 
 @test "reuses root lib helpers (is_safe_bind)" {

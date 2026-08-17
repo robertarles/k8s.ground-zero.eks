@@ -1,4 +1,4 @@
-# subprojects/elbv2
+# cluster-infra/elbv2
 
 The highest-value subproject. Replaces the sibling lab's hand-rolled haproxy +
 `routes.conf` with the **real AWS ELBv2 control plane** (ALB, target groups,

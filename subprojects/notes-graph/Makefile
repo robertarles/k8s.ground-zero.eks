@@ -21,7 +21,7 @@ destroy: ## Delete the namespace and its data (irreversible)
 	@kubectl delete namespace notes-graph --ignore-not-found
 
 expose: ## (Re)reconcile the ELBv2 so the neo4j HTTP browser is on the ALB
-	@$(MAKE) --no-print-directory -C ../elbv2 apply
+	@$(MAKE) --no-print-directory -C ../../cluster-infra/elbv2 apply
 
 verify: ## up -> write marker -> down/up -> assert data survived; check ALB
 	@scripts/verify.sh

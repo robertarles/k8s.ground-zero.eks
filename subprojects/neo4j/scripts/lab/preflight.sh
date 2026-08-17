@@ -10,4 +10,4 @@ export KUBECONFIG="$ROOT/.kube/config"
 require_cmds terraform kubectl || exit 1
 kubectl get nodes >/dev/null 2>&1 || { echo "cluster not up — run 'make -C $ROOT cluster-up'" >&2; exit 1; }
 kubectl get storageclass local-path >/dev/null 2>&1 || { echo "local-path StorageClass missing" >&2; exit 1; }
-kubectl get crd applications.argoproj.io >/dev/null 2>&1 || { echo "ArgoCD not installed — run 'make -C $ROOT/subprojects/gitops up' first" >&2; exit 1; }
+kubectl get crd applications.argoproj.io >/dev/null 2>&1 || { echo "ArgoCD not installed — run 'make -C $ROOT/cluster-infra/gitops up' first" >&2; exit 1; }

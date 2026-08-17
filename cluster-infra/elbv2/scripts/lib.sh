@@ -27,11 +27,14 @@ managed_svc()  { printf 'elb-%s' "$1"; }
 routes_clean() { sed -E 's/#.*$//' | awk 'NF'; }
 
 # Route sources: this subproject's routes.conf first, then every sibling
-# subproject's own elb-routes.conf fragment (the per-subproject include).
+# workload/infra subproject's own elb-routes.conf fragment (the
+# per-subproject include). Scans both subprojects/ (deployable
+# workloads/training) and cluster-infra/ (lab-only Bootstrap infra, e.g.
+# gitops exposing Gitea + the ArgoCD UI) since either can contribute a route.
 route_sources() {
   local root="$1" f
-  printf '%s\n' "$root/subprojects/elbv2/routes.conf"
-  for f in "$root"/subprojects/*/elb-routes.conf; do
+  printf '%s\n' "$root/cluster-infra/elbv2/routes.conf"
+  for f in "$root"/subprojects/*/elb-routes.conf "$root"/cluster-infra/*/elb-routes.conf; do
     [ -f "$f" ] && printf '%s\n' "$f"
   done
 }
