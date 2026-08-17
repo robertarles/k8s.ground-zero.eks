@@ -10,6 +10,3 @@
 - server: neo4j-server-1
 - server: neo4j-server-2
 - server: neo4j-server-3
-- server: neo4j-server-1
-  bad indent:
- -broken [
