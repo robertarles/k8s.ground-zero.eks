@@ -294,19 +294,41 @@ output nor ArgoCD had any way to know that. Confirmed, 2026-08-17,
 
 ## 6. GitOps pipeline broken (ApplicationSet can't reach Gitea)
 
-**Status**: diagnosis steps known from direct live experience
-(2026-08-17), write-up pending. See [k8s.ground-zero.eks-1atr](.).
-Scope is intentionally narrow — see below.
+**Status**: done. Scope is intentionally narrow (by design, decided
+earlier this session): diagnosing/fixing *why* Gitea/ArgoCD itself is
+unhealthy belongs to `cluster-infra/gitops`'s own docs, not here — this
+section is only "how do I recognize this isn't a neo4j problem, and what's
+the one common self-service fix." Content below is straight from a real
+live incident this session (2026-08-17): after a full cluster wipe and
+rebuild, `make -C subprojects/neo4j up` failed because the Gitea repo the
+ApplicationSet reads from didn't exist yet (`bootstrap-repo` hadn't been
+re-run) — and the ApplicationSet's own error was a generic
+`authentication required: Unauthorized`, giving no hint that "the repo
+doesn't exist" was the actual cause. See [k8s.ground-zero.eks-1atr](.).
 
-- **Detection**: ArgoCD shows 0 Applications for neo4j, or `kubectl get
-  applicationset heimdall-neo4j -o yaml`'s `.status.conditions` shows an
-  error (seen live as `authentication required: Unauthorized` when the
-  underlying cause was actually "the repo doesn't exist yet").
-- **Diagnosis**: check `make -C cluster-infra/gitops status` first —
-  Gitea/ArgoCD's own health, not this file's job to diagnose further.
-- **Recovery**: TBD
-- **Escalation**: root-causing *why* gitops/Gitea itself is unhealthy is
-  `cluster-infra/gitops`'s concern, out of scope here by design.
+- **Detection**: ArgoCD shows **0** Applications for neo4j (`heimdall-*`
+  never appear), or `make -C subprojects/neo4j up` times out waiting for
+  them. This is your signal to stop looking at neo4j-specific symptoms —
+  the workload manifests aren't even being generated yet.
+- **Diagnosis**: `kubectl -n argocd get applicationset heimdall-neo4j -o
+  yaml`'s `.status.conditions` will show an error — don't trust it at face
+  value (it read `authentication required: Unauthorized` for us when the
+  real cause was a missing repo, not a credentials problem). Instead run
+  `make -C cluster-infra/gitops status` first — it's this exact class of
+  problem's own health check (Gitea/ArgoCD reachability), and not this
+  file's job to interpret further.
+- **Recovery**: the one common self-service fix, and it's git-only (no
+  `kubectl`): if `cluster-infra/gitops status` shows Gitea/ArgoCD
+  themselves healthy but the repo the ApplicationSet needs is missing
+  (fresh cluster, or Gitea's own storage was reset), run `make -C
+  cluster-infra/gitops bootstrap-repo` — it's idempotent, pushes this repo
+  to the in-cluster Gitea, and auto-creates the repo on first push. This
+  was the actual fix for the live incident described above. For anything
+  else `cluster-infra/gitops status` surfaces, see escalation.
+- **Escalation**: root-causing *why* Gitea/ArgoCD itself is unhealthy
+  (beyond "the repo doesn't exist yet") is `cluster-infra/gitops`'s
+  concern — out of scope here by design. Take `cluster-infra/gitops
+  status`'s output there.
 
 ## 7. Bad Day-2 config push
 
