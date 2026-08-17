@@ -31,16 +31,25 @@ section below. Each section's `Status` line names its bean.
 
 ## 1. Single-core crash
 
-**Status**: partially proven — self-heal confirmed live via `make verify`;
-health-check audit (does a *hung*, not just crashed, pod get caught?)
-pending. See [k8s.ground-zero.eks-plk7](.).
+**Status**: done. Self-heal confirmed live via `make verify`. Health-check
+audit found and fixed a real gap: the chart's default probes only checked
+that TCP port 7687 accepted connections, which a hung-but-listening JVM
+would still pass — Kubernetes would never have restarted it. Fixed
+2026-08-17 by switching all three probes to `httpGet` against the same
+discovery endpoint `verify.sh` already trusts (`values/base.yaml`).
+Verified live: pods picked up the new probe config, all 3 Applications
+stayed `Synced`/`Healthy` through the resulting rolling restart, data
+survived. See [k8s.ground-zero.eks-plk7](.).
 
 - **Detection**: `make status` shows one core's pod not `Running`/`Ready`.
 - **Diagnosis**: n/a — this is the case Kubernetes already handles.
 - **Recovery**: none needed. The StatefulSet recreates the pod, it
   rejoins raft, and rebinds its existing PVC automatically. No data loss.
 - **Escalation**: if the pod doesn't recover on its own within a few
-  minutes, this may actually be [§4](#4-corrupted-bad-on-disk-data) or
+  minutes (allow up to ~3-4 min — the liveness probe's own
+  `failureThreshold: 40` × `periodSeconds: 5` window, deliberately
+  generous to tolerate JVM GC pauses without false-positive restarts),
+  this may actually be [§4](#4-corrupted-bad-on-disk-data) or
   [§8](#8-host-resource-starvation) instead — check those first.
 
 ## 2. Quorum loss (2+ of 3 cores down)
