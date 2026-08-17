@@ -32,3 +32,37 @@ volumes:
     mode: dynamic
 
 logInitialPassword: false
+
+# The chart's default probes (all three) only check that TCP port 7687 is
+# accepting connections -- that proves the listener socket is open, not
+# that neo4j is actually able to serve a request. A hung/deadlocked JVM
+# can leave the socket open while genuinely unable to respond, in which
+# case Kubernetes would never restart it (confirmed live: 2026-08-17,
+# k8s.ground-zero.eks-plk7). Swapped to httpGet against the same discovery
+# endpoint scripts/lab/verify.sh already trusts as a real liveness signal
+# (a successful HTTP response on 7474). Thresholds/periods left identical
+# to the chart's own defaults -- those exist specifically to tolerate JVM
+# GC pauses without false-positive restarts, and that reasoning doesn't
+# change just because the check method did.
+livenessProbe:
+  httpGet:
+    path: /
+    port: 7474
+  failureThreshold: 40
+  timeoutSeconds: 10
+  periodSeconds: 5
+
+readinessProbe:
+  httpGet:
+    path: /
+    port: 7474
+  failureThreshold: 20
+  timeoutSeconds: 10
+  periodSeconds: 5
+
+startupProbe:
+  httpGet:
+    path: /
+    port: 7474
+  failureThreshold: 1000
+  periodSeconds: 5
