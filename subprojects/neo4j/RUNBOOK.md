@@ -108,17 +108,50 @@ Kubernetes/StatefulSet self-heal already covers this. See
 
 ## 3. Total loss (all 3 down / `make destroy`)
 
-**Status**: partially documented (see README's "Data lifecycle") — the
-existing `make backup`/`make recover` scripts exist but `recover.sh` is
-flagged as a first cut, not yet exercised end-to-end. See
+**Status**: done. `make recover` exercised end-to-end live for the first
+time, 2026-08-17: `make backup` → `make -C subprojects/neo4j destroy`
+(genuine namespace + PVC deletion) → `recover.sh`. Found and fixed two real
+bugs the script's own "first cut, never tested" caveat had warned about —
+neither is hypothetical, both reproduced live:
+1. `CREATE DATABASE neo4j OPTIONS { existingData: 'use' }` alone is
+   rejected by a clustered Neo4j with `51N41: ... expecting either
+   existingDataSeedServer or seedURI to be present` — a cluster (unlike
+   standalone) must be told *which* server's restored on-disk copy to seed
+   the others from. Fixed: `recover.sh` now resolves the seed pod's
+   `serverId` via `SHOW SERVERS` and passes `existingDataSeedServer`.
+2. `DROP DATABASE neo4j;` (no `IF EXISTS`) made a retry after any failed
+   recovery attempt fail immediately on that same step, since the first
+   attempt had already dropped it. Fixed: added `IF EXISTS`.
+
+After both fixes, a second live run restored all 3 cores from a single
+host-side backup and came back with `SHOW DATABASE neo4j` reporting
+`online` cluster-wide, with the pre-destroy data (2 `QuorumTestMarker`
+nodes) present and identical on all 3 cores. See
 [k8s.ground-zero.eks-4qgs](.).
 
 - **Detection**: `make status` shows no cores; namespace may still exist
   but be empty.
 - **Diagnosis**: n/a — by definition there's nothing left to diagnose,
   only to restore.
-- **Recovery**: TBD (validate `make recover` against a real backup first)
-- **Escalation**: TBD
+- **Recovery**:
+  1. Confirm you have a backup: `ls ~/.local/share/floci-eks/neo4j-heimdall-backups/`
+     (or wherever `ND_BACKUP_DIR` points) — each timestamped subdirectory
+     holds one `neo4j-admin`-produced `.backup` artifact from `make backup`.
+     There is no scheduled/automatic backup in this lab — if the newest one
+     predates the loss by more than you can tolerate, say so when you
+     escalate/report this.
+  2. Run `make -C subprojects/neo4j recover`. This is safe to re-run if it
+     fails partway — it always re-runs `make up` first (idempotent), and
+     the DB-drop step tolerates "already dropped." To restore a specific
+     (non-latest) backup instead of the newest one: `make -C
+     subprojects/neo4j recover ARGS=<path-to-backup-dir>`.
+  3. It prints a verification command at the end
+     (`cypher-shell ... 'MATCH (n) RETURN count(n);'`) — run it and sanity
+     check the count against what you'd expect from the backup's age.
+- **Escalation**: if `make recover` fails on a step *other* than the two
+  fixed above, or the restored data looks wrong, stop and escalate with the
+  exact error — don't experiment with `neo4j-admin` commands not in this
+  runbook (see the ⚠ warning at the top of this file).
 
 ## 4. Corrupted/bad on-disk data
 

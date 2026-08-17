@@ -33,7 +33,12 @@ make -C "$SUB" up # ensure a fresh 3/3-core cluster exists before restoring into
 cyq() { kubectl -n "$ns" exec "${1}-0" -- cypher-shell -u neo4j -p "$pw" -d system --format plain "$2"; }
 
 echo "dropping the empty bootstrap 'neo4j' database cluster-wide..."
-cyq "$(nd_seed)" "DROP DATABASE neo4j;"
+# IF EXISTS: makes a re-run after a failed/partial recovery attempt safe --
+# a prior run may have already dropped it (found live, 2026-08-17,
+# k8s.ground-zero.eks-4qgs, retrying after the existingDataSeedServer fix
+# below). Without it, re-running a failed recovery attempt fails immediately
+# on this step instead of picking up where it left off.
+cyq "$(nd_seed)" "DROP DATABASE neo4j IF EXISTS;"
 
 while IFS= read -r s; do
   pod="${s}-0"
@@ -44,7 +49,16 @@ while IFS= read -r s; do
 done <<<"$(nd_servers)"
 
 echo "re-creating 'neo4j' from the restored on-disk data (one server coordinates)..."
-cyq "$(nd_seed)" "CREATE DATABASE neo4j OPTIONS { existingData: 'use' };"
+# existingData:'use' alone isn't enough in a cluster -- Neo4j also requires
+# naming WHICH server's on-disk copy to seed the others from
+# (existingDataSeedServer), or it refuses with 51N41 "expecting either
+# existingDataSeedServer or seedURI to be present" (found live, 2026-08-17,
+# k8s.ground-zero.eks-4qgs). All 3 cores were just restored identically
+# above, so any of them would do; the seed core is just a stable choice.
+seed_pod="$(nd_seed)"
+seedServerId="$(cyq "$seed_pod" "SHOW SERVERS YIELD serverId, address WHERE address STARTS WITH '$seed_pod.' RETURN serverId;" | tail -n +2 | tr -d '"')"
+[ -n "$seedServerId" ] || { echo "could not resolve $seed_pod's serverId via SHOW SERVERS" >&2; exit 1; }
+cyq "$seed_pod" "CREATE DATABASE neo4j OPTIONS { existingData: 'use', existingDataSeedServer: '$seedServerId' };"
 
 echo "waiting for 'neo4j' to come online cluster-wide..."
 for _ in $(seq 1 30); do
