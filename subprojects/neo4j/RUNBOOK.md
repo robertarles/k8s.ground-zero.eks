@@ -16,26 +16,40 @@ section below. Each section's `Status` line names its bean.
 
 > ## ⚠ The one irreversible mistake — read this before §2 or §4
 >
-> **Never run `neo4j-admin unbind`, and never delete a down core's PVC.**
+> **Never unbind or PVC-wipe a core while it's needed to *restore* quorum.**
 > Per Neo4j's own documentation (confirmed live, [k8s.ground-zero.eks-inh8](.)):
 > a core whose cluster state has been unbound can **never** be voted back
 > into the cluster, and quorum cannot be restored by adding a "new" member
-> — only by an *existing*, never-unbound member rejoining. This turns a
-> self-healing situation into a permanent one. It is not a "try again"
-> mistake.
+> — only by an *existing*, never-unbound member rejoining. If 2+ of 3 cores
+> are down ([§2](#2-quorum-loss-2-of-3-cores-down)), the down cores are
+> exactly what's needed to restore quorum — unbinding/wiping any of them
+> turns a self-healing situation into a permanent one. It is not a "try
+> again" mistake.
 >
-> **You cannot cause this by following this runbook.** Every recovery path
-> here is git-only or read-only — `neo4j-admin unbind` and PVC deletion both
-> require `kubectl` access, which this runbook's audience doesn't have.
-> Staying inside the GitOps-only toolkit is inherently safe from this
-> specific failure mode. This warning exists for the moment you (or someone
-> you've escalated to) steps outside it.
+> **This is *not* the same as replacing one already-redundant core**
+> ([§4](#4-corrupted-bad-on-disk-data)). When the *other* 2 cores already
+> hold quorum on their own, wiping the third's PVC and letting it rejoin as
+> a brand-new server is Neo4j's own documented fix for a corrupted core —
+> confirmed live, 2026-08-17, [k8s.ground-zero.eks-y5vs](.): the fresh core
+> got a new `serverId`, needed `ENABLE SERVER`/`DROP SERVER` to join
+> cleanly, then caught up via raft with zero data loss. The distinction that
+> matters: is this core *one of the votes needed to reach quorum right now*,
+> or is quorum already held without it? Unbind/wipe is only ever safe in the
+> second case.
+>
+> **You cannot cause either version of this by following this runbook.**
+> Every recovery path here is git-only or read-only — `neo4j-admin unbind`
+> and PVC deletion both require `kubectl` access, which this runbook's
+> audience doesn't have. Staying inside the GitOps-only toolkit is
+> inherently safe from this failure mode. This warning exists for the
+> moment you (or someone you've escalated to) steps outside it.
 >
 > **If you escalate to someone with `kubectl` access** (§2's and §4's
-> escalation steps may require this): tell them this, first, before
-> anything else. A kube-admin without this context is exactly the person
-> likely to "helpfully" unbind a stuck-looking core or delete its PVC to
-> force a clean rejoin — the two actions guaranteed to make it unrecoverable.
+> escalation steps require this): tell them which case you're in — quorum
+> already lost (§2, hands off the down cores) or quorum still held (§4, safe
+> to wipe/replace the one bad core) — before anything else. A kube-admin
+> without this context is exactly the person likely to "helpfully" unbind or
+> wipe the wrong core at the wrong time.
 
 ## Quick triage
 
@@ -155,18 +169,72 @@ nodes) present and identical on all 3 cores. See
 
 ## 4. Corrupted/bad on-disk data
 
-**Status**: TODO — and a known trap: the GitOps-only "remove from
-`servers.yaml`, re-add" restart trick does **not** fix this (it rebinds
-the same corrupted PVC). See [k8s.ground-zero.eks-y5vs](.).
+**Status**: done. Confirmed **not** GitOps-only, and confirmed the actual
+fix, live, 2026-08-17: killed and wiped `neo4j-server-2`'s `data` PVC while
+the other 2 cores held quorum, then walked the real replace procedure —
+found two things worth knowing before you (or whoever you escalate to)
+tries this:
+- The GitOps-only "remove from `servers.yaml`, re-add" trick genuinely does
+  **not** fix this — confirmed by first reproducing it: `kubectl delete pvc`
+  raced against the StatefulSet recreating the pod, which rebound to the
+  *same* still-existing PVC before the delete's finalizer released. Data
+  count came back unchanged (still the pre-wipe value). Deletion has to be
+  scaled-down-and-confirmed-gone before scaling back up, or it silently
+  no-ops — see recovery steps below.
+- Once the wipe is done correctly, the fresh pod rejoins with a **new**
+  `serverId` — the old one lingers as a dead `Enabled`/`Unavailable` ghost
+  entry in `SHOW SERVERS`. It does **not** auto-join the database; three
+  more admin commands are required before raft catch-up kicks in. All
+  verified working, end to end, with the restored core's data confirmed
+  identical to the other 2 afterward.
 
-- **Detection**: TBD
-- **Diagnosis**: TBD
-- **Recovery**: TBD
-- **Escalation**: TBD — see the ⚠ warning at the top of this file first;
-  this section will almost certainly involve PVC-level intervention (may
-  require kube-admin access — confirm before documenting a GitOps-only
-  path that doesn't actually work), which is exactly the danger zone that
-  warning covers.
+- **Detection**: `make status` shows one core repeatedly restarting
+  (`CrashLoopBackOff`, or `Running` but never `Ready`) — specifically
+  *after* it already came up healthy at least once. A core that's never
+  been healthy since creation is more likely [§1](#1-single-core-crash) or
+  a config problem; one that crash-loops *again* after Kubernetes already
+  restarted it is the signal for on-disk corruption, not a transient crash.
+- **Diagnosis**: `kubectl -n neo4j-heimdall logs <pod> --previous` for a
+  store/index corruption or "unable to recover" error confirms it (this
+  step alone needs `kubectl` — see escalation). The GitOps `servers.yaml`
+  remove/re-add trick will *not* fix this and shouldn't be tried as a
+  diagnostic — it burns a sync cycle and rebinds the same bad PVC.
+- **Recovery** (requires `kubectl` — see escalation; this is what to hand
+  the kube-admin, not something to run yourself): confirm first that the
+  *other* 2 cores are healthy and hold quorum on their own — if not, this
+  is [§2](#2-quorum-loss-2-of-3-cores-down) or
+  [§3](#3-total-loss-all-3-down--make-destroy) instead, and the ⚠ warning
+  above applies. Then, for the one bad core (`<server>` = e.g.
+  `neo4j-server-2`):
+  1. `kubectl -n neo4j-heimdall scale statefulset <server> --replicas=0`
+  2. `kubectl -n neo4j-heimdall wait --for=delete pod/<server>-0 --timeout=60s`
+  3. `kubectl -n neo4j-heimdall delete pvc data-<server>-0 --wait=true --timeout=60s`
+     — **must** complete (PVC actually gone) before the next step, or the
+     new pod races the finalizer and rebinds the corrupted volume instead
+     of getting a fresh one (reproduced live — this is not a hypothetical
+     failure mode).
+  4. `kubectl -n neo4j-heimdall scale statefulset <server> --replicas=1`,
+     then `kubectl -n neo4j-heimdall rollout status statefulset/<server>`
+  5. `SHOW SERVERS YIELD serverId, name, address, state, health;` (via
+     `cypher-shell` against any healthy core) — the fresh pod appears with
+     a **new** `serverId`, state `Free`. Note it, and note the **old**
+     `serverId` (now a dead `Enabled`/`Unavailable` entry with `address`
+     `NULL`).
+  6. `ENABLE SERVER '<new-serverId>';`
+  7. `DEALLOCATE DATABASE FROM SERVER '<old-serverId>';` then
+     `DROP SERVER '<old-serverId>';` — clears the dead identity.
+  8. `REALLOCATE DATABASES;` — triggers raft to add the new server as a
+     replica; it catches up automatically from the other 2, same mechanism
+     as [§2](#2-quorum-loss-2-of-3-cores-down)'s self-heal, just
+     admin-initiated instead of automatic.
+  9. Verify: `SHOW DATABASE neo4j YIELD name, address, currentStatus;`
+     shows `online` for all 3 addresses, and a row-count query against the
+     replaced core matches the other 2.
+- **Escalation**: this entire recovery requires `kubectl` access — it is
+  **not achievable through `servers.yaml`/GitOps alone**, full stop. Hand
+  the steps above to a kube-admin. Tell them explicitly: the other 2 cores
+  already hold quorum, so wiping this one core is safe (see the ⚠ warning's
+  distinction) — confirm that's still true before they start.
 
 ## 5. Silent raft membership drift
 
