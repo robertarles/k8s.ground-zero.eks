@@ -32,11 +32,12 @@ make expose           # (Re)reconcile the ELBv2 so Gitea + the ArgoCD UI are on 
 make bootstrap-repo   # push this monorepo into Gitea (one-time; idempotent to re-run)
 make open             # open the ArgoCD UI (persistent, via the ALB) in the default browser
 make forward          # port-forward the ArgoCD UI to localhost:8085 (foreground), prints the admin password
+make creds            # print the ArgoCD UI URL(s) + admin login -- no browser, no port-forward
 make status           # gitea/argocd pods + services + ArgoCD Application sync status
 ```
 
 Two ways to reach the ArgoCD UI, same `admin` login either way (password in
-`argocd-initial-admin-secret`, printed by both `open` and `forward`):
+`argocd-initial-admin-secret`, printed by `open`, `forward`, and `creds`):
 
 - `make open` — persistent, via the ALB at `127.0.0.1:8086` (needs `make
   expose` to have run at least once). Leave it bookmarked; it stays up as
