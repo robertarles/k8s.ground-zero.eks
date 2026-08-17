@@ -9,7 +9,7 @@ TF := terraform -chdir=$(CURDIR)
 # file, not this Makefile.
 SERVERS := $(shell sed -n 's/^- server: *//p' $(CURDIR)/servers.yaml)
 
-.PHONY: help deps init up down destroy expose open verify status forward backup recover sync test clean
+.PHONY: help deps init up down destroy expose open info verify status forward backup recover sync test clean
 
 help: ## Show this help
 	@grep -hE '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) \
@@ -66,6 +66,9 @@ expose: ## [lab-only] (Re)reconcile the ELBv2 so the neo4j HTTP browser (neo4j-s
 
 open: ## [lab-only] Open the neo4j browser (ALB) in the default browser; prints prereqs if unreachable
 	@scripts/lab/open.sh
+
+info: ## [lab-only] Print connection info -- URLs + default login (no browser, no port-forward)
+	@scripts/lab/info.sh
 
 verify: ## [lab-only] up -> replicate -> kill-one-core self-heal -> down/up -> assert no data loss
 	@scripts/lab/verify.sh

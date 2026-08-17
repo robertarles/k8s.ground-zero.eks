@@ -11,7 +11,7 @@ NS    ?= ecr-demo
 IMAGE ?= busybox:1.36
 export REPO TAG NS IMAGE
 
-.PHONY: help repo push verify demo ls down trust test clean
+.PHONY: help repo push verify demo ls down trust info test clean
 
 help: ## Show this help
 	@grep -hE '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) \
@@ -37,6 +37,12 @@ down: ## Delete the verify pod/namespace and the ECR repository
 
 trust: ## (optional, disruptive) allow host Docker to push to the ECR DNS host
 	@scripts/trust.sh
+
+info: ## Print registry/repo endpoints for $(REPO):$(TAG) (no username/password -- AWS IAM via root 'aws-env')
+	@source scripts/lib.sh && echo "In-cluster (AWS-native) ref: $$(ecr_native_ref)"
+	@source scripts/lib.sh && echo "Host push ref (localhost exemption): $$(ecr_push_ref)"
+	@echo "Registry catalog: http://localhost:$${ECR_PORT:-5100}/v2/_catalog"
+	@echo "Auth: AWS IAM via the emulator -- 'eval \$$(make -C $(ROOT) aws-env)' at the repo root, no username/password pair"
 
 test: ## Unit tests (JUnit XML -> reports/testing)
 	@mkdir -p reports/testing

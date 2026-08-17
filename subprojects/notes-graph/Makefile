@@ -4,7 +4,7 @@ SHELL := /usr/bin/env bash
 ROOT := $(abspath $(CURDIR)/../..)
 export KUBECONFIG := $(ROOT)/.kube/config
 
-.PHONY: help up down destroy expose verify status forward test clean
+.PHONY: help up down destroy expose verify status forward info test clean
 
 help: ## Show this help
 	@grep -hE '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) \
@@ -31,6 +31,9 @@ status: ## Show neo4j pods, service, PVC
 
 forward: ## Port-forward 7474 (browser) + 7687 (bolt) to localhost (foreground)
 	@scripts/forward.sh
+
+info: ## Print connection info -- URLs + default login (no browser, no port-forward)
+	@scripts/info.sh
 
 test: ## Unit tests (JUnit XML -> reports/testing)
 	@mkdir -p reports/testing

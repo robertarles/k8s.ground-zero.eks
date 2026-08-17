@@ -4,7 +4,7 @@ SHELL := /usr/bin/env bash
 ROOT := $(abspath $(CURDIR)/../..)
 export KUBECONFIG := $(ROOT)/.kube/config
 
-.PHONY: help demo-up apply verify demo status routes down demo-down test clean
+.PHONY: help demo-up apply verify demo status routes info down demo-down test clean
 
 help: ## Show this help
 	@grep -hE '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) \
@@ -28,6 +28,10 @@ status: ## Show ALB, listeners, target health, managed services
 
 routes: ## Print the effective routes (this subproject + sibling fragments)
 	@source scripts/lib.sh && route_sources "$(ROOT)" | while read -r f; do [ -f "$$f" ] && cat "$$f"; done | (source scripts/lib.sh; routes_clean)
+
+info: ## Print every currently-defined route as a full URL (all subprojects' ALB exposures)
+	@source scripts/lib.sh && route_sources "$(ROOT)" | while read -r f; do [ -f "$$f" ] && cat "$$f"; done | (source scripts/lib.sh; routes_clean) \
+		| awk '{path=($$6==""?"/":$$6); printf "%-24s http://127.0.0.1:%s%s  (-> %s/%s:%s)\n", $$1, $$2, path, $$3, $$4, $$5}'
 
 down: ## Remove the ALB, target groups, and managed services
 	@scripts/down.sh

@@ -6,6 +6,23 @@ This project exposes a consistent Make interface.
 Targets may wrap native tooling (for example, `make build` may run `npm run build`, `go build`, `cargo build`, etc.);
 The Makefile specifies the interface and required results, not the tools used to produce them.
 
+## Lab info: `status` vs `info`
+
+Every subproject Makefile that manages a live, network-reachable, or
+credentialed resource must expose two targets, not one:
+
+- `status` — health/liveness only (pods, sync state, target health). Safe
+  to run repeatedly or in a `watch` loop; must never print secrets.
+- `info` — connection info: URLs, ports, and default credentials needed to
+  actually use the thing. Degrade gracefully (an actionable checklist, not
+  a crash) when the resource isn't reachable yet.
+
+Splitting these keeps `status` safe to run constantly without echoing
+credentials into terminal scrollback on every check. The repo root's
+`make info` fans out to every subproject exposing an `info` target, for a
+single "everything reachable in this lab" dump — no extra wiring needed
+beyond adding the target.
+
 ## Testing standards
 
 Testing and code coverage are part of the SDLC and are driven through the Makefile.

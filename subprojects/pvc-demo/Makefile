@@ -4,7 +4,7 @@ SHELL := /usr/bin/env bash
 ROOT := $(abspath $(CURDIR)/../..)
 export KUBECONFIG := $(ROOT)/.kube/config
 
-.PHONY: help up verify down test clean
+.PHONY: help up verify status info down test clean
 
 help: ## Show this help
 	@grep -hE '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) \
@@ -16,6 +16,13 @@ up: ## Create the namespace, PVC (local-path), and keeper pod
 
 verify: ## Bind a PVC, write a marker, restart the pod, and read it back
 	@scripts/verify.sh
+
+status: ## Show the namespace/pod/PVC
+	@kubectl -n pvc-demo get pods,pvc -o wide 2>/dev/null || true
+
+info: ## Print connection info (none -- no network-exposed endpoints or credentials)
+	@echo "No network-exposed endpoints or credentials for pvc-demo -- it's a local PVC persistence check."
+	@echo "Use 'make status' to inspect the namespace/pod/PVC directly."
 
 down: ## Remove the demo (keeps nothing — local-path is node-local)
 	@kubectl delete -f manifests/demo.yaml --ignore-not-found

@@ -13,7 +13,7 @@ TEST_REPORTS := $(REPORTS)/testing
 COV_REPORTS  := $(REPORTS)/coverage
 
 .PHONY: help deps aws-env aws-profile preflight floci-up floci-down audit-binds \
-        cluster-up cluster-down cluster-recreate kubeconfig status \
+        cluster-up cluster-down cluster-recreate kubeconfig status info \
         backup restore pf-protect pf-unprotect pf-protect-persist test coverage reports-index clean
 
 help: ## Show this help
@@ -76,6 +76,16 @@ status: ## Show cluster nodes and info (warns if k3s image is unpinned)
 	@echo
 	@docker ps --format '{{.Names}}\t{{.Image}}' | grep -q 'rancher/k3s:latest' \
 		&& echo "WARN: k3s runs rancher/k3s:latest (unpinned — see cluster/floci.env)" || true
+
+info: ## Print connection info (URLs, ports, credentials) for every subproject that has any
+	@for d in subprojects/*/; do \
+		name="$$(basename "$$d")"; \
+		if [ -f "$$d/Makefile" ] && grep -qE '^info:' "$$d/Makefile"; then \
+			echo "== $$name =="; \
+			$(MAKE) --no-print-directory -C "$$d" info; \
+			echo; \
+		fi; \
+	done
 
 backup: ## Back up the k3s data volume to the host persistence root
 	@scripts/backup.sh
