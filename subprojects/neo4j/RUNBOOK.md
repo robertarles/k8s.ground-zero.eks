@@ -238,14 +238,59 @@ tries this:
 
 ## 5. Silent raft membership drift
 
-**Status**: TODO — detection mechanism (`SHOW SERVERS` or equivalent) is
-known to exist and work, full procedure not yet written. See
+**Status**: done. The scary part of this failure mode is real and was
+caught on camera, not hypothetical: during [§4](#4-corrupted-bad-on-disk-data)'s
+live test, the instant the replaced core's pod passed its readiness probe
+(`Running`, `Ready`, ArgoCD `Synced`/`Healthy` — everything Kubernetes and
+ArgoCD can see), `SHOW SERVERS` showed it `state: Free` — not actually
+participating in the database. Neither `make status`'s `kubectl get`
+output nor ArgoCD had any way to know that. Confirmed, 2026-08-17,
 [k8s.ground-zero.eks-0el6](.).
 
-- **Detection**: TBD
-- **Diagnosis**: TBD
-- **Recovery**: TBD
-- **Escalation**: TBD
+- **Detection**: this check needs no `kubectl` — it's a plain read-only
+  Cypher query, runnable from the neo4j Browser at the URL `make info`
+  prints (`http://127.0.0.1:<port>/browser/`, needs `make expose` to have
+  run at least once), logged in with the credentials `make info` also
+  prints:
+  ```cypher
+  SHOW SERVERS YIELD name, address, state, health;
+  ```
+  Expect exactly 3 rows, one per `servers.yaml` entry, all `state: Enabled`
+  and `health: Available`. Anything else — a 4th/stale row, `Free`,
+  `Cordoned`, `Unavailable`, or a `NULL` address — is drift, even if
+  `make status` shows all 3 pods `Running`/`Ready`.
+- **Diagnosis**: what the extra `state`/`health` values mean:
+  - `Enabled` / `Available`, but `SHOW DATABASE neo4j YIELD address,
+    currentStatus, requestedStatus` shows a mismatch for that address —
+    still catching up (normal right after a restart/replace). Not drift;
+    just wait.
+  - `Free` (or missing entirely) — a fresh identity that was never
+    enabled, or was disabled and never re-enabled. This is what the §4
+    test caught live.
+  - `Enabled` / `Unavailable` with `address: NULL` — a dead, stale
+    identity left behind (e.g. from a core that was replaced without the
+    old identity being dropped — see §4). Not itself a live core to fix;
+    it's leftover bookkeeping from a *previous* incident that needs
+    cleaning up so it stops showing as a false alarm.
+- **Recovery**: for the `Free`/never-enabled case and the dead-identity
+  case, the fix is the **same Cypher admin commands as [§4](#4-corrupted-bad-on-disk-data)'s
+  steps 6-8** (`ENABLE SERVER`, `DEALLOCATE DATABASE FROM SERVER` +
+  `DROP SERVER` for a dead identity, `REALLOCATE DATABASES`) — and
+  unlike §4's PVC-wipe steps, **these commands alone need no `kubectl`
+  access**. They're plain Cypher against the `system` database, runnable
+  from the same Browser session used for detection above, with the same
+  credentials `make info` already gives this runbook's audience. If the
+  drifted core is otherwise healthy (no corruption, no crash-loop), this
+  is fully GitOps-audience-actionable.
+- **Escalation**: this lab's k3s/flannel networking doesn't enforce
+  `NetworkPolicy`, so a true network-partition-style drift (raft ports
+  blocked while the HTTP port 7474 that the readiness probe checks stays
+  reachable) could not be reproduced or verified here — noted honestly as
+  an untested gap, not silently assumed to be covered. If the Cypher fix
+  above doesn't resolve a drifted core, or the same core keeps drifting
+  repeatedly, escalate to a kube-admin to check pod-to-pod networking
+  (raft ports 6000/7000 range) — this is now a networking/CNI question
+  outside what Cypher can fix.
 
 ## 6. GitOps pipeline broken (ApplicationSet can't reach Gitea)
 
