@@ -66,5 +66,3 @@ startupProbe:
     port: 7474
   failureThreshold: 1000
   periodSeconds: 5
-
-invalid yaml: [ unterminated
