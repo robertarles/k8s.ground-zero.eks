@@ -41,7 +41,7 @@ up: init ## Apply the ArgoCD ApplicationSet (idempotent), wait for ArgoCD to gen
 	@echo "expose the HTTP browser via the ALB: 'make expose'  (Bolt: 'make forward')"
 
 down: ## Remove the workload via ArgoCD cascade-delete but KEEP data/backups PVCs
-	@$(TF) destroy -auto-approve -target='null_resource.argocd_applicationset_apply'
+	@$(TF) destroy -auto-approve -target='kubectl_manifest.argocd_applicationset'
 	@$(MAKE) --no-print-directory expose || true
 
 destroy: ## Delete everything Terraform manages, including the namespace and its data (irreversible)
