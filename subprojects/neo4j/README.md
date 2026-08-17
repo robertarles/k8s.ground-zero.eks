@@ -1,13 +1,9 @@
 # subprojects/neo4j
 
 A 3-core Neo4j Enterprise causal cluster, GitOps-driven: **ArgoCD**
-(bootstrapped by [`subprojects/gitops`](../gitops)) continuously reconciles
-the Helm release from an in-cluster git server — Terraform doesn't apply the
-release directly, and there's no `helm upgrade --install` loop.
 
-This is **lab-only groundwork** for eventually driving real dev/prod EKS
-deployments the same way — no dev/prod environments or `values/dev.yaml`
-/`values/prod.yaml` exist yet; that's a later phase.
+This project directory is a self contained GitOps source.
+This should deploy given a cluster with the namespace created and ArgoCD pointed to it.
 
 ## Layers: Substrate → Bootstrap → Day-2
 
@@ -16,29 +12,18 @@ frequency — named after vocabulary this repo already uses informally (the
 root README's "substrate," this doc's own "bootstrap sequence" and "Day-2
 workflow" section headers), now made explicit as the design boundary:
 
-| Layer | What | Owned/touched by | Tool | Frequency |
-|---|---|---|---|---|
-| **Substrate** | The Kubernetes cluster itself — nodes, control plane | Kube-admin / platform / cloud team | `cluster/` (this lab's own Terraform state, separate from this subproject) | Rare — cluster lifecycle only (`make cluster-up`/`cluster-recreate`) |
-| **Bootstrap** | The namespace, the auth secret, and the ArgoCD `ApplicationSet` object itself — the "docking point" Day-2 changes flow into | Platform/GitOps team (in this lab: whoever runs `make up` here) | This subproject's own Terraform (`neo4j.tf`/`namespace.tf`/`providers.tf`), plus `subprojects/gitops` bootstrapping ArgoCD+Gitea themselves | Rare — once per environment, re-run only after a full teardown |
-| **Day-2** | Raft topology (`servers.yaml`) and Helm config (`values/*.yaml`) | Anyone with `git push` access — no kube-admin privilege needed | Git + ArgoCD only | Routine — this is where ongoing work happens |
+| Layer         | What                                                                                                                           | Owned/touched by                                                | Tool                                                                                                                                              | Frequency                                                            |
+|---------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|-----------------------------------------------------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|----------------------------------------------------------------------|
+| **Substrate** | The Kubernetes cluster itself — nodes, control plane                                                                           | Kube-admin / platform / cloud team                              | `cluster/` (this lab's own Terraform state, separate from this subproject)                                                                        | Rare — cluster lifecycle only (`make cluster-up`/`cluster-recreate`) |
+| **Bootstrap** | The namespace, the auth secret, and the ArgoCD `ApplicationSet` object itself — the "docking point" Day-2 changes flow into | Platform/GitOps team (in this lab: whoever runs `make up` here) | This subproject's own Terraform (`neo4j.tf`/`namespace.tf`/`providers.tf`), plus `subprojects/gitops` bootstrapping ArgoCD+Gitea themselves | Rare — once per environment, re-run only after a full teardown       |
+| **Day-2**     | Raft topology (`servers.yaml`) and Helm config (`values/*.yaml`)                                                               | Anyone with `git push` access — no kube-admin privilege needed  | Git + ArgoCD only                                                                                                                                 | Routine — this is where ongoing work happens                         |
 
-**Where Terraform lands**: entirely in Bootstrap, and only Bootstrap. Before
-the ApplicationSet migration, Terraform's `for_each` over a hardcoded server
-list *also* reached into Day-2 territory (one `Application` object per
-core) — that mismatch is exactly why editing that list and `git push`ing it
-once did nothing (ArgoCD was never watching it). Terraform now creates
-exactly one `ApplicationSet` and stops; every core it generates from
-`servers.yaml` from then on is pure Day-2. Terraform was never, and still
-isn't, part of Substrate — `cluster/` is a wholly separate Terraform state.
+In a real (non-lab) deployment, Substrate is not, and Bootstrap is largely **not this repo's job**
 
-In a real (non-lab) deployment, Bootstrap is largely **not this repo's
-job** — see the external-ArgoCD prerequisite issue (k8s.ground-zero.eks-2f2l):
-a real platform team already runs Bootstrap-equivalent tooling of its own.
-
-## Who owns what
+## LAB: Who owns what in this environment
 
 - **Terraform** (this subproject, the **Bootstrap** layer): `kubernetes_namespace`
-  + `kubernetes_secret` (pre-conditions the pods need), and the one ArgoCD
+  - `kubernetes_secret` (pre-conditions the pods need), and the one ArgoCD
   `ApplicationSet` object (`neo4j.tf`) — applied via `null_resource` +
   `local-exec kubectl apply`, not the Kubernetes provider's
   `kubernetes_manifest` resource (which would need the `ApplicationSet`
@@ -59,7 +44,7 @@ a real platform team already runs Bootstrap-equivalent tooling of its own.
   either (see "Day-2 workflow" below). `make up`/`make down`/`make sync` in
   this subproject are Bootstrap-layer operations.
 
-## What's still imperative, on purpose (`scripts/lab/*.sh`)
+## LAB: What's still imperative, on purpose (`scripts/lab/*.sh`)
 
 These are runtime *operations* against a live pod, not state declarations,
 regardless of who applies the Helm release:
@@ -77,7 +62,7 @@ These scripts call `make up`/`make down` as black boxes when they need to
 re-provision — both keep behaving the same from their point of view (3/3
 StatefulSets ready after `up`; workload gone/data kept after `down`).
 
-## Portability: what travels, what doesn't
+## DEV/PROD/etc.: Portability: what travels, what doesn't
 
 Mapped onto the "Layers" section above: **Day-2 content is the reusable
 payload; Bootstrap and Substrate are not.**
@@ -193,6 +178,7 @@ make destroy  # terraform destroy (everything) — deletes the namespace + all d
 # lab-only (scripts/lab/) — see "Portability" below
 make expose   # add the HTTP browser (neo4j-server-1) to the ALB
 make open     # open the neo4j browser (ALB) in the default browser
+make info     # print connection info -- URLs + default login (no browser, no port-forward)
 make forward  # port-forward 7474 (browser) + 7687 (bolt) to the seed core
 make verify   # write+replicate a marker, kill one core (self-heal), down/up, check ALB
 make backup   # online backup of the 'neo4j' database, copied to the host
