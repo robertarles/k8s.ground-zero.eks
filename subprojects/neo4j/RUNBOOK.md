@@ -332,14 +332,58 @@ doesn't exist" was the actual cause. See [k8s.ground-zero.eks-1atr](.).
 
 ## 7. Bad Day-2 config push
 
-**Status**: TODO. Expected to be a straightforward git-only fix — needs
-live verification before being documented as such. See
+**Status**: done. Confirmed live, 2026-08-17, genuinely git-only — pushed
+two separate deliberately-broken commits (one to `values/base.yaml`, one
+to `servers.yaml`) and recovered both with `git revert` + push, no
+`kubectl` at any point. The two failure modes look **very different** in
+ArgoCD, and recovery has a real, non-obvious latency wrinkle — both
+matter for correctly recognizing and not panicking over this. See
 [k8s.ground-zero.eks-syog](.).
 
-- **Detection**: TBD
-- **Diagnosis**: TBD
-- **Recovery**: TBD (expected: `git revert` + `git push gitops main`)
-- **Escalation**: TBD
+- **Detection** — the two cases look nothing alike:
+  - **Bad `values/*.yaml` edit** (shared by all 3 releases): all 3
+    Applications show `SYNC: Unknown` — **not** `OutOfSync`/`Degraded` as
+    might be assumed; ArgoCD can't even render the manifest to compare, so
+    it reports "I don't know," not "it's wrong." `HEALTH` stays whatever
+    it was *before* the bad push (stale, not re-evaluated) — a
+    `Healthy`-looking Application is not proof the last push was good.
+  - **Bad `servers.yaml` edit**: the Applications are untouched (still
+    `Synced`/`Healthy` — a broken generator input doesn't retroactively
+    break what's already deployed), but the **ApplicationSet itself**
+    shows `ErrorOccurred: True`. `make status` alone won't show this;
+    check `kubectl -n argocd get applicationset heimdall-neo4j -o yaml`'s
+    `.status.conditions`.
+- **Diagnosis**: the same `.status.conditions` read above names the exact
+  file and, for `servers.yaml`, the exact line: e.g. `unable to parse
+  file: error converting YAML to JSON: yaml: line 14: did not find
+  expected '-' indicator`. For a bad `values/*.yaml`, the equivalent lives
+  on each Application's own `.status.conditions`
+  (`ComparisonError`/`failed to parse ...`).
+- **Recovery**: `git revert <bad-commit>` + `git push gitops main` — fully
+  git-only, confirmed live for both cases. Two things worth knowing before
+  you trust it's actually fixed:
+  1. **A revert only undoes *that* commit's diff — verify the result, don't
+     just trust the command succeeded.** Hit this live: after a second bad
+     commit landed on top of a first, `git revert HEAD` (reverting only
+     the second) landed back on the *first* commit's still-broken content,
+     not the true clean baseline — because that's genuinely what its diff
+     pointed back to. If more than one bad commit has landed, either
+     revert all of them (newest-first) or diff the post-revert file
+     against a known-good copy before considering it fixed.
+  2. **Recovery isn't instant even after the correct content is pushed.**
+     For the `servers.yaml`/ApplicationSet case specifically, the fix
+     took **~3 minutes** to clear after the push landed (confirmed via
+     `git ls-remote gitops main` showing the fix commit immediately, but
+     the ApplicationSet's `.status.conditions` staying on the old error
+     for several more reconcile cycles) — this matches ArgoCD's
+     repo-server cache TTL. `make sync` (which force-refreshes
+     Applications) does **not** speed this up — it only touches
+     Applications, not the ApplicationSet's own git generator, which has
+     no equivalent manual-refresh path in this runbook's toolkit. Don't
+     conclude the revert didn't work just because the error is still
+     showing a minute later; wait it out first.
+- **Escalation**: n/a — this one's fully self-service, confirmed live for
+  both failure shapes.
 
 ## 8. Host resource starvation
 
