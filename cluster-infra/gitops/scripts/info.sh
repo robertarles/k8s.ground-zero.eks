@@ -16,3 +16,15 @@ pw="$(kubectl -n "$(gitops_argocd_ns)" get secret argocd-initial-admin-secret -o
 echo "ArgoCD UI (persistent, via ALB): http://127.0.0.1:$(gitops_argocd_http_listen)/  (needs 'make expose' to have run at least once)"
 echo "ArgoCD UI (foreground port-forward): 'make forward', then http://127.0.0.1:8085/"
 echo "login: admin / ${pw:-<argocd-initial-admin-secret not found — was it rotated/deleted?>}"
+
+echo
+remote="$(gitops_gitea_remote_name)"
+if git -C "$ROOT" remote get-url "$remote" >/dev/null 2>&1; then
+  echo "Gitea: remote '$remote' already configured in this checkout (credentials embedded in .git/config):"
+  echo "  git push $remote main"
+  echo "  git pull $remote main"
+else
+  echo "Gitea: remote not yet configured in this checkout."
+  echo "  One-time setup: make bootstrap-repo"
+  echo "  Or clone directly: git clone http://$(gitops_gitea_user):$(gitops_gitea_password)@127.0.0.1:$(gitops_gitea_http_listen)/$(gitops_gitea_user)/$(gitops_repo_name).git"
+fi
