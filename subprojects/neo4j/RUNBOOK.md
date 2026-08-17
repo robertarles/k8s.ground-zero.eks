@@ -14,6 +14,29 @@ This is the *what do I do* document. For *how this is built*, see
 Tracking: [k8s.ground-zero.eks-sls9](.) (parent), one child bean per
 section below. Each section's `Status` line names its bean.
 
+> ## ⚠ The one irreversible mistake — read this before §2 or §4
+>
+> **Never run `neo4j-admin unbind`, and never delete a down core's PVC.**
+> Per Neo4j's own documentation (confirmed live, [k8s.ground-zero.eks-inh8](.)):
+> a core whose cluster state has been unbound can **never** be voted back
+> into the cluster, and quorum cannot be restored by adding a "new" member
+> — only by an *existing*, never-unbound member rejoining. This turns a
+> self-healing situation into a permanent one. It is not a "try again"
+> mistake.
+>
+> **You cannot cause this by following this runbook.** Every recovery path
+> here is git-only or read-only — `neo4j-admin unbind` and PVC deletion both
+> require `kubectl` access, which this runbook's audience doesn't have.
+> Staying inside the GitOps-only toolkit is inherently safe from this
+> specific failure mode. This warning exists for the moment you (or someone
+> you've escalated to) steps outside it.
+>
+> **If you escalate to someone with `kubectl` access** (§2's and §4's
+> escalation steps may require this): tell them this, first, before
+> anything else. A kube-admin without this context is exactly the person
+> likely to "helpfully" unbind a stuck-looking core or delete its PVC to
+> force a clean rejoin — the two actions guaranteed to make it unrecoverable.
+
 ## Quick triage
 
 | Symptom | Likely failure mode | Section |
@@ -76,20 +99,12 @@ Kubernetes/StatefulSet self-heal already covers this. See
   down pods back via their StatefulSets, they rebind their **existing**
   PVCs, and raft automatically re-forms and re-elects a leader once enough
   members are reachable again. No manual raft/quorum command needed.
-- **Escalation — read this before touching anything**: **never** run
-  `neo4j-admin unbind`, and never delete a down core's PVC, while trying to
-  help. Per Neo4j's own documentation, a core whose cluster state has been
-  unbound can never be voted back into the cluster, and quorum cannot be
-  restored by dynamically adding a "new" member — only by an *existing*,
-  never-unbound member rejoining. If a down core's data is genuinely lost
-  (not just offline), this isn't a quorum-loss recovery anymore — treat it
-  as [§4](#4-corrupted-bad-on-disk-data) for that one core, or as
-  [§3](#3-total-loss-all-3-down--make-destroy) if you can no longer trust
-  any survivor's data. Reassuring note: the GitOps-only restart trick used
-  elsewhere in this runbook (remove/re-add in `servers.yaml`) never touches
-  PVCs or runs `unbind`, so it can't accidentally cause the unrecoverable
-  case even if used during an active incident — but there's still no
-  reason to use it here; recovery already happens without it.
+- **Escalation**: see the ⚠ warning at the top of this file before touching
+  anything — it's exactly this scenario the warning exists for. If a down
+  core's data is genuinely lost (not just offline), this isn't a
+  quorum-loss recovery anymore — treat it as [§4](#4-corrupted-bad-on-disk-data)
+  for that one core, or as [§3](#3-total-loss-all-3-down--make-destroy) if
+  you can no longer trust any survivor's data.
 
 ## 3. Total loss (all 3 down / `make destroy`)
 
@@ -114,8 +129,11 @@ the same corrupted PVC). See [k8s.ground-zero.eks-y5vs](.).
 - **Detection**: TBD
 - **Diagnosis**: TBD
 - **Recovery**: TBD
-- **Escalation**: TBD (may require kube-admin PVC deletion — confirm
-  before documenting a GitOps-only path that doesn't actually work)
+- **Escalation**: TBD — see the ⚠ warning at the top of this file first;
+  this section will almost certainly involve PVC-level intervention (may
+  require kube-admin access — confirm before documenting a GitOps-only
+  path that doesn't actually work), which is exactly the danger zone that
+  warning covers.
 
 ## 5. Silent raft membership drift
 
