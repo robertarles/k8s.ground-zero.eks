@@ -28,7 +28,7 @@ These are runtime *operations* against a live pod, not state declarations, regar
 
 - `verify.sh` — kill a pod, assert the StatefulSet self-heals and no data was lost.
 - `backup.sh` / `recover.sh` — `neo4j-admin`/`cypher-shell` exec'd into a pod, plus `kubectl cp` to/from the host. `recover.sh` was exercised end-to-end live, 2026-08-17 (`make backup` → genuine `make destroy` → `recover.sh`) — found and fixed two real bugs in the process (a clustered restore needs `existingDataSeedServer`, and `DROP DATABASE` needed `IF EXISTS` for retry-safety); see `RUNBOOK.md` §3 for the full drill and current, corrected procedure.
-- `forward.sh` — a long-running `kubectl port-forward` loop.
+- `forward.sh` — a long-running `kubectl port-forward` loop; `make up` starts it in the background (`--daemon`, PID-tracked under `.state/`) so the cluster is on localhost with no manual step, `make down`/`make destroy` stop it, and `--stop`/foreground modes are available for manual control.
 
 These scripts call `make up`/`make down` as black boxes when they need to re-provision — both keep behaving the same from their point of view (3/3 StatefulSets ready after `up`; workload gone/data kept after `down`).
 
@@ -101,23 +101,25 @@ No `terraform apply` is involved in either loop — that's the point of the hand
 
 ```bash
 make deps     # install terraform if missing
-make up       # apply the ApplicationSet, wait for ArgoCD to generate+sync Applications and raft formation
-make status   # pods/services/statefulsets/PVCs + ArgoCD Application sync status + terraform state
+make up       # apply the ApplicationSet, wait for ArgoCD to generate+sync Applications and raft formation,
+              #   then start a background port-forward so the cluster is reachable on localhost right away
+make status   # pods/services/statefulsets/PVCs + ArgoCD Application sync status + terraform state + forward status
 make sync     # force ArgoCD to re-check git now instead of waiting for its poll interval
-make down     # cascade-delete via ArgoCD — KEEP data+backups PVCs
-make destroy  # terraform destroy (everything) — deletes the namespace + all data
+make down     # cascade-delete via ArgoCD — KEEP data+backups PVCs (also stops the background port-forward)
+make destroy  # terraform destroy (everything) — deletes the namespace + all data (also stops the port-forward)
 
 # lab-only (scripts/lab/) — see "Portability" below
-make expose   # add the HTTP browser (neo4j-server-1) to the ALB
-make open     # open the neo4j browser (ALB) in the default browser
-make info     # print connection info -- URLs + default login (no browser, no port-forward)
-make forward  # port-forward 7474 (browser) + 7687 (bolt) to the seed core
+make open     # open the neo4j browser (localhost, already forwarded by 'make up') in the default browser
+make info     # print connection info -- URLs + default login (no browser)
+make unforward  # stop the background port-forward without tearing down the cluster
+make forward    # port-forward 7474 (browser) + 7687 (bolt) to the seed core in the foreground (troubleshooting/watching reconnects)
+make expose   # [optional] also add the HTTP browser (neo4j-server-1) to the ALB — not needed for localhost access
 make verify   # write+replicate a marker, kill one core (self-heal), down/up, check ALB
 make backup   # online backup of the 'neo4j' database, copied to the host
 make recover  # DR runbook: rebuild 'neo4j' on a fresh cluster from the latest host backup
 ```
 
-Default auth is `neo4j / labpassword` (`kubernetes_secret.neo4j_auth` in `namespace.tf`). HTTP browser: `http://127.0.0.1:8083/browser/`.
+Default auth is `neo4j / labpassword` (`kubernetes_secret.neo4j_auth` in `namespace.tf`). HTTP browser: `http://127.0.0.1:7474/browser/` — reachable as soon as `make up` finishes, no separate expose/forward step required.
 
 `make status` intentionally doesn't run `helm list` — ArgoCD renders the chart via `helm template` and applies plain manifests, it does not `helm install`/`upgrade`, so releases never appear in `helm list` once ArgoCD owns them. `kubectl -n argocd get application` is the source of truth now.
 

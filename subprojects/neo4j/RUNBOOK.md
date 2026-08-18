@@ -91,7 +91,7 @@ After both fixes, a second live run restored all 3 cores from a single host-side
 
 **Status**: done. The scary part of this failure mode is real and was caught on camera, not hypothetical: during [§4](#4-corrupted-bad-on-disk-data)'s live test, the instant the replaced core's pod passed its readiness probe (`Running`, `Ready`, ArgoCD `Synced`/`Healthy` — everything Kubernetes and ArgoCD can see), `SHOW SERVERS` showed it `state: Free` — not actually participating in the database. Neither `make status`'s `kubectl get` output nor ArgoCD had any way to know that. Confirmed, 2026-08-17, [k8s.ground-zero.eks-0el6](.).
 
-- **Detection**: this check needs no `kubectl` — it's a plain read-only Cypher query, runnable from the neo4j Browser at the URL `make info` prints (`http://127.0.0.1:<port>/browser/`, needs `make expose` to have run at least once), logged in with the credentials `make info` also prints:
+- **Detection**: this check needs no `kubectl` — it's a plain read-only Cypher query, runnable from the neo4j Browser at the URL `make info` prints (`http://127.0.0.1:7474/browser/`, already reachable once `make up` has finished — no separate expose/forward step needed), logged in with the credentials `make info` also prints:
 
   ```cypher
   SHOW SERVERS YIELD name, address, state, health;

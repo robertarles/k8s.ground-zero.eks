@@ -9,7 +9,7 @@ TF := terraform -chdir=$(CURDIR)
 # file, not this Makefile.
 SERVERS := $(shell sed -n 's/^- server: *//p' $(CURDIR)/servers.yaml)
 
-.PHONY: help deps init up down destroy expose open info verify status forward backup recover sync test clean
+.PHONY: help deps init up down destroy expose open info verify status forward unforward backup recover sync test clean
 
 help: ## Show this help
 	@grep -hE '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) \
@@ -38,20 +38,27 @@ up: init ## Apply the ArgoCD ApplicationSet (idempotent), wait for ArgoCD to gen
 		kubectl -n neo4j-heimdall rollout status statefulset/$$s --timeout=600s; \
 	done
 	@echo "neo4j-heimdall cluster up ($(words $(SERVERS))/$(words $(SERVERS)) cores), ArgoCD-reconciled."
-	@echo "expose the HTTP browser via the ALB: 'make expose'  (Bolt: 'make forward')"
+	@scripts/lab/forward.sh --daemon
 
 down: ## Remove the workload via ArgoCD cascade-delete but KEEP data/backups PVCs
+	@scripts/lab/forward.sh --stop || true
 	@$(TF) destroy -auto-approve -target='kubectl_manifest.argocd_applicationset'
 	@$(MAKE) --no-print-directory expose || true
 
 destroy: ## Delete everything Terraform manages, including the namespace and its data (irreversible)
+	@scripts/lab/forward.sh --stop || true
 	@$(TF) destroy -auto-approve
 
-status: ## Show all cores' pods/svc/statefulset/PVCs, ArgoCD ApplicationSet+Application status, and terraform state
+status: ## Show all cores' pods/svc/statefulset/PVCs, ArgoCD ApplicationSet+Application status, terraform state, and the background port-forward
 	@kubectl -n neo4j-heimdall get pods,svc,statefulset,pvc -o wide 2>/dev/null || true
 	@echo; kubectl -n argocd get applicationset heimdall-neo4j 2>/dev/null || true
 	@echo; kubectl -n argocd get application -l app.kubernetes.io/part-of=neo4j-heimdall -o wide 2>/dev/null || true
 	@echo; $(TF) state list 2>/dev/null || true
+	@echo; if [ -f .state/forward.pid ] && kill -0 "$$(cat .state/forward.pid)" 2>/dev/null; then \
+		echo "background port-forward: running (pid $$(cat .state/forward.pid)) -- http://127.0.0.1:7474/browser/  bolt://127.0.0.1:7687"; \
+	else \
+		echo "background port-forward: not running -- 'make up' starts it, or run 'scripts/lab/forward.sh --daemon'"; \
+	fi
 
 # --- Lab-only targets below ---------------------------------------------
 # Everything from here down is Floci-lab operational tooling (scripts/lab/):
@@ -61,20 +68,23 @@ status: ## Show all cores' pods/svc/statefulset/PVCs, ArgoCD ApplicationSet+Appl
 # topology, ApplicationSet template) into a real dev/prod deployment — see
 # k8s.ground-zero.eks-6btr and k8s.ground-zero.eks-2f2l.
 
-expose: ## [lab-only] (Re)reconcile the ELBv2 so the neo4j HTTP browser (neo4j-server-1) is on the ALB
+expose: ## [lab-only, optional] (Re)reconcile the ELBv2 so the neo4j HTTP browser (neo4j-server-1) is also on the ALB
 	@$(MAKE) --no-print-directory -C ../../cluster-infra/elbv2 apply
 
-open: ## [lab-only] Open the neo4j browser (ALB) in the default browser; prints prereqs if unreachable
+open: ## [lab-only] Open the neo4j browser (localhost, forwarded by 'make up') in the default browser
 	@scripts/lab/open.sh
 
-info: ## [lab-only] Print connection info -- URLs + default login (no browser, no port-forward)
+info: ## [lab-only] Print connection info -- URLs + default login (no browser)
 	@scripts/lab/info.sh
 
 verify: ## [lab-only] up -> replicate -> kill-one-core self-heal -> down/up -> assert no data loss
 	@scripts/lab/verify.sh
 
-forward: ## [lab-only] Port-forward 7474 (browser) + 7687 (bolt) to the seed core (foreground)
+forward: ## [lab-only] Port-forward 7474 (browser) + 7687 (bolt) to the seed core (foreground; 'make up' already does this in the background)
 	@scripts/lab/forward.sh
+
+unforward: ## [lab-only] Stop the background port-forward started by 'make up', without tearing down the cluster
+	@scripts/lab/forward.sh --stop
 
 backup: ## [lab-only] Online backup of the 'neo4j' database, copied to the host (survives destroy)
 	@scripts/lab/backup.sh
