@@ -38,6 +38,26 @@ make cluster-down
 
 `make help` lists every target.
 
+## Layers: Substrate → Bootstrap → Day-2
+
+Docs across this repo (this README's own `cluster-infra/`/`subprojects/` split below, and each
+subproject's README) lean on three terms for "how close to the metal, and how often does it
+change":
+
+- **Substrate** — the Kubernetes cluster itself: nodes, control plane. `cluster/` in this repo.
+  Rare to touch — cluster lifecycle only (`make cluster-up`/`cluster-down`/`cluster-recreate`).
+- **Bootstrap** — the one-time plumbing a workload needs before GitOps can take over: namespaces,
+  secrets, controller installs, the ArgoCD object that starts watching git. Lives in
+  `cluster-infra/` (lab-only, standing in for a platform team that doesn't exist in this lab) and
+  each subproject's own Terraform. Rare — once per environment, re-run only after a full teardown.
+- **Day-2** — the ordinary, ongoing change loop: edit a config file under `subprojects/`, commit,
+  push, ArgoCD (or the relevant controller) reconciles. No kube-admin privilege needed. Routine —
+  this is where almost all real work happens once Bootstrap is done.
+
+See `CONTRIBUTING.md`'s "subprojects/ vs cluster-infra/" section for how this maps onto where a
+new module belongs, and [`subprojects/neo4j`'s README](subprojects/neo4j/README.md#layers-substrate--bootstrap--day-2)
+for a worked example with owners/tools/frequency spelled out per layer.
+
 ## Layout
 
 ```pre
