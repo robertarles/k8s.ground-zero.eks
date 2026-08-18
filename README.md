@@ -25,7 +25,8 @@ The project responds two ways:
 ## Quickstart
 
 ```bash
-make deps           # bats, kcov (Homebrew)
+make deps           # docker, aws, kubectl, floci image — asks before installing each
+make deps-dev       # bats, kcov (Homebrew) — only needed to run this lab's own tests
 make cluster-up     # Floci (loopback) + emulated EKS cluster + repo-local kubeconfig
 eval "$(make aws-env)"   # point your shell's aws CLI at the emulator
 make aws-profile # setup local access to lab

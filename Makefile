@@ -12,7 +12,7 @@ REPORTS      := reports
 TEST_REPORTS := $(REPORTS)/testing
 COV_REPORTS  := $(REPORTS)/coverage
 
-.PHONY: help deps aws-env aws-profile preflight floci-up floci-down audit-binds \
+.PHONY: help deps deps-dev aws-env aws-profile preflight floci-up floci-down audit-binds \
         cluster-up cluster-down cluster-recreate kubeconfig kubeconfig-merge status info \
         backup restore pf-protect pf-unprotect pf-protect-persist test coverage reports-index clean
 
@@ -20,7 +20,10 @@ help: ## Show this help
 	@grep -hE '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) \
 		| awk 'BEGIN{FS=":.*?## "}{printf "  \033[36m%-18s\033[0m %s\n",$$1,$$2}'
 
-deps: ## Install dev dependencies (bats, kcov) via Homebrew
+deps: ## Check for and install runtime deps to run the lab (docker, docker-compose, aws, kubectl, floci image) — asks before each install
+	@scripts/deps.sh
+
+deps-dev: ## Install dev-only dependencies (bats, kcov) via Homebrew — not required to run the lab
 	@command -v bats >/dev/null || brew install bats-core
 	@command -v kcov >/dev/null || brew install kcov
 

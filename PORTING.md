@@ -87,10 +87,17 @@ Pinned in [mise.toml](mise.toml) (optional but recommended):
 mise install    # terraform 1.9, kubectl 1.29, jq 1.7
 ```
 
+Runtime deps (docker, aws, kubectl, the pinned Floci image) — checks for each and
+asks before installing anything missing:
+
+```bash
+make deps
+```
+
 Dev/test extras (Homebrew):
 
 ```bash
-make deps       # bats-core, kcov — needed for make test / make coverage
+make deps-dev   # bats-core, kcov — needed for make test / make coverage
 ```
 
 Verify before first bring-up:
@@ -270,9 +277,10 @@ Most scripts are portable bash. Differences:
 
 | Tool | Version / notes |
 | --- | --- |
-| Docker + Compose | Daemon reachable; pulls images on first run |
-| AWS CLI v2 | Profile `endpoint_url` support |
-| kubectl | 1.29 pinned in mise.toml |
+| Docker + Compose | Daemon reachable; pulls images on first run; `make deps` |
+| AWS CLI v2 | Profile `endpoint_url` support; `make deps` |
+| kubectl | 1.29 pinned in mise.toml; `make deps` |
+| Floci image | Pinned digest in cluster/floci.env; `make deps` |
 | terraform | >= 1.6; 1.9 pinned in mise.toml |
 | jq | 1.7 pinned in mise.toml |
 | curl, make, bash | Used by scripts and Makefile |
@@ -281,8 +289,8 @@ Most scripts are portable bash. Differences:
 
 | Tool | Install |
 | --- | --- |
-| bats-core | `make deps` |
-| kcov | `make deps` |
+| bats-core | `make deps-dev` |
+| kcov | `make deps-dev` |
 
 ### Not required for the lab substrate
 

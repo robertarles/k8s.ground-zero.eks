@@ -139,7 +139,8 @@ under five minutes, with one recipe.
 From `~/src/robertarles/k8s.ground-zero.eks/`:
 
 ```bash
-make deps           # bats, kcov (Homebrew) — only needed to run the lab's own tests
+make deps           # docker, aws, kubectl, floci image — asks before installing each
+make deps-dev       # bats, kcov (Homebrew) — only needed to run the lab's own tests
 make preflight      # verifies docker (Colima), aws/kubectl/jq, Floci reachability
 ```
 

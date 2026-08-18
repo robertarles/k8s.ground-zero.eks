@@ -11,7 +11,7 @@ REPO="$(cd "$HERE/.." && pwd)"
 OUT="$REPO/reports/coverage"
 GATE="${COVERAGE_GATE:-90}"
 
-command -v kcov >/dev/null || { echo "kcov not found — run 'make deps'" >&2; exit 1; }
+command -v kcov >/dev/null || { echo "kcov not found — run 'make deps-dev'" >&2; exit 1; }
 
 mkdir -p "$OUT"
 kcov --clean --include-path="$REPO/scripts/lib.sh" "$OUT" "$REPO/scripts/coverage-exercise.sh"
