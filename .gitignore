@@ -3,6 +3,9 @@
 .floci-data/
 .DS_Store
 
+# Personal training notes — kept locally, not published
+/subprojects/training001/
+
 # Terraform (P2)
 **/.terraform/
 *.tfstate
